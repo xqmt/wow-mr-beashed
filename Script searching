@@ -16,6 +16,7 @@ local TweenService = cloneref(game:GetService("TweenService"))
 local HttpService = cloneref(game:GetService("HttpService"))
 local UserInputService = cloneref(game:GetService("UserInputService"))
 local MarketplaceService = cloneref(game:GetService("MarketplaceService"))
+local SoundService = cloneref(game:GetService("SoundService"))
 local CoreGui = cloneref(game:GetService("CoreGui"))
 
 local LocalPlayer = Players.LocalPlayer
@@ -61,12 +62,269 @@ local MonoPalette = {
 	OffKnob = Color3.fromRGB(130, 130, 130),
 	OffDot = Color3.fromRGB(75, 75, 75),
 	BtnBg = Color3.fromRGB(16, 16, 16),
+	BtnHover = Color3.fromRGB(34, 34, 34),
+	BtnPress = Color3.fromRGB(52, 52, 52),
 	KnobDark = Color3.fromRGB(10, 10, 10),
 	PureBlack = Color3.fromRGB(0, 0, 0),
 
 	CodeBg = Color3.fromRGB(12, 12, 15),
 	CodeText = Color3.fromRGB(165, 218, 255),
+
+	Glow = Color3.fromRGB(0, 0, 0),
 }
+
+-- ================= OUTER SHADOW HELPER =================
+local function AttachOuterGlow(parent, opts)
+	opts = opts or {}
+	local offsetY = opts.offsetY or 0
+	local glow = Instance.new("ImageLabel")
+	glow.Name = opts.name or "OuterGlow"
+	glow.AnchorPoint = Vector2.new(0.5, 0.5)
+	glow.Position = UDim2.new(0.5, 0, 0.5, offsetY)
+	glow.Size = opts.size or UDim2.new(1, 44, 1, 44)
+	glow.BackgroundTransparency = 1
+	glow.Image = opts.image or "rbxassetid://6014261993"
+	glow.ImageColor3 = opts.color or MonoPalette.Glow
+	glow.ImageTransparency = opts.transparency or 0.45
+	glow.ScaleType = Enum.ScaleType.Slice
+	glow.SliceCenter = opts.sliceCenter or Rect.new(96, 96, 416, 416)
+	glow.SliceScale = opts.sliceScale or 1
+	glow.ZIndex = opts.zIndex or -2
+	glow.Parent = parent
+	return glow
+end
+
+-- ================= CLEAN PREMIUM CLICK SOUND SYSTEM =================
+local SoundConfig = {
+	Enabled = true,
+	HoverSoundId = "rbxassetid://6895079853",
+	PressSoundId = "rbxassetid://6895079853",
+	AccentSoundId = "rbxassetid://6042053626",
+	HoverVolume = 0.06,
+	PressVolume = 0.16,
+	AccentVolume = 0.22,
+	HoverPitchMin = 1.24,
+	HoverPitchMax = 1.32,
+	PressPitchMin = 0.98,
+	PressPitchMax = 1.05,
+	AccentPitchMin = 1.06,
+	AccentPitchMax = 1.14,
+	Debounce = 0.035,
+}
+
+local SoundParent = (gethui and gethui()) or SoundService
+local LastSoundTick = {}
+
+local function PlayUISound(kind)
+	if not SoundConfig.Enabled or not shared._ImmortalScriptBloxRunning then return end
+	kind = kind or "Press"
+
+	local now = os.clock()
+	if LastSoundTick[kind] and (now - LastSoundTick[kind]) < SoundConfig.Debounce then
+		return
+	end
+	LastSoundTick[kind] = now
+
+	local soundId = SoundConfig.PressSoundId
+	local vol = SoundConfig.PressVolume
+	local pMin, pMax = SoundConfig.PressPitchMin, SoundConfig.PressPitchMax
+
+	if kind == "Hover" then
+		soundId = SoundConfig.HoverSoundId
+		vol = SoundConfig.HoverVolume
+		pMin, pMax = SoundConfig.HoverPitchMin, SoundConfig.HoverPitchMax
+	elseif kind == "Accent" then
+		soundId = SoundConfig.AccentSoundId
+		vol = SoundConfig.AccentVolume
+		pMin, pMax = SoundConfig.AccentPitchMin, SoundConfig.AccentPitchMax
+	end
+
+	pcall(function()
+		local s = Instance.new("Sound")
+		s.Name = "CleanClick_" .. kind
+		s.SoundId = soundId
+		s.Volume = vol
+		s.PlaybackSpeed = pMin + (math.random() * (pMax - pMin))
+		s.RollOffMode = Enum.RollOffMode.InverseTapered
+		s.Parent = SoundParent
+		s:Play()
+		s.Ended:Connect(function()
+			pcall(function() s:Destroy() end)
+		end)
+		task.delay(2.5, function()
+			if s and s.Parent then
+				pcall(function() s:Destroy() end)
+			end
+		end)
+	end)
+end
+
+-- ================= FADE ANIMATION SYSTEM =================
+local AnimInfo = {
+	Press = TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	Release = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	Hover = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	OverlayIn = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	OverlayOut = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+}
+
+local ActiveTweens = setmetatable({}, { __mode = "k" })
+
+local function PlayTween(obj, info, props)
+	if not obj or not obj.Parent then return nil end
+	local bucket = ActiveTweens[obj]
+	if bucket then
+		for key, oldTw in pairs(bucket) do
+			if props[key] ~= nil and oldTw then
+				pcall(function() oldTw:Cancel() end)
+			end
+		end
+	else
+		bucket = {}
+		ActiveTweens[obj] = bucket
+	end
+
+	local tw = TweenService:Create(obj, info, props)
+	for key in pairs(props) do
+		bucket[key] = tw
+	end
+	tw.Completed:Connect(function()
+		for key, curTw in pairs(bucket) do
+			if curTw == tw then
+				bucket[key] = nil
+			end
+		end
+	end)
+	tw:Play()
+	return tw
+end
+
+local function ApplyButtonFade(btn, opts)
+	opts = opts or {}
+	local baseTextSize = opts.textSize or btn.TextSize or 11
+	local soundKind = opts.sound or (opts.accentSound and "Accent" or "Press")
+
+	local idleBgTrans = opts.idleBgTransparency or 0
+	local hoverBgTrans = opts.hoverBgTransparency or 0
+	local pressBgTrans = opts.pressBgTransparency or 0.18
+	local idleTextTrans = opts.idleTextTransparency or 0
+	local hoverTextTrans = opts.hoverTextTransparency or 0
+	local pressTextTrans = opts.pressTextTransparency or 0.25
+
+	btn.TextSize = baseTextSize
+	btn.TextWrapped = false
+	btn.TextTruncate = Enum.TextTruncate.AtEnd
+
+	local activeInput = nil
+	local isHovered = false
+
+	local function RefreshVisual(immediate)
+		local isHolding = (activeInput ~= nil)
+		local fadeInfo = isHolding and AnimInfo.Press or (isHovered and AnimInfo.Hover or AnimInfo.Release)
+
+		local targetBgTrans = isHolding and pressBgTrans or (isHovered and hoverBgTrans or idleBgTrans)
+		local targetTextTrans = isHolding and pressTextTrans or (isHovered and hoverTextTrans or idleTextTrans)
+
+		if opts.dynamicState then
+			local active = opts.isActive and opts.isActive() or false
+			local bg = active and (opts.activeBg or MonoPalette.WhiteSoft)
+				or (isHolding and (opts.pressBg or MonoPalette.BtnPress)
+				or (isHovered and (opts.hoverBg or MonoPalette.BtnHover)
+				or (opts.idleBg or MonoPalette.BtnBg)))
+			local fg = active and (opts.activeFg or MonoPalette.KnobDark)
+				or (isHolding and (opts.pressFg or MonoPalette.WhiteBright)
+				or (isHovered and (opts.hoverFg or MonoPalette.WhiteBright)
+				or (opts.idleFg or MonoPalette.WhiteSoft)))
+
+			if immediate then
+				btn.BackgroundColor3 = bg
+				btn.TextColor3 = fg
+				btn.BackgroundTransparency = targetBgTrans
+				btn.TextTransparency = targetTextTrans
+			else
+				PlayTween(btn, fadeInfo, {
+					BackgroundColor3 = bg,
+					TextColor3 = fg,
+					BackgroundTransparency = targetBgTrans,
+					TextTransparency = targetTextTrans,
+				})
+			end
+		else
+			local props = {
+				BackgroundTransparency = targetBgTrans,
+				TextTransparency = targetTextTrans,
+			}
+			if opts.hoverBg or opts.pressBg or opts.idleBg then
+				props.BackgroundColor3 = isHolding and (opts.pressBg or opts.hoverBg or btn.BackgroundColor3)
+					or (isHovered and (opts.hoverBg or btn.BackgroundColor3)
+					or (opts.idleBg or btn.BackgroundColor3))
+			end
+			if opts.hoverFg or opts.pressFg or opts.idleFg then
+				props.TextColor3 = isHolding and (opts.pressFg or opts.hoverFg or btn.TextColor3)
+					or (isHovered and (opts.hoverFg or btn.TextColor3)
+					or (opts.idleFg or btn.TextColor3))
+			end
+
+			if immediate then
+				for k, v in pairs(props) do
+					btn[k] = v
+				end
+			else
+				PlayTween(btn, fadeInfo, props)
+			end
+		end
+	end
+
+	btn.MouseEnter:Connect(function()
+		isHovered = true
+		if not opts.noHoverSound then
+			PlayUISound("Hover")
+		end
+		RefreshVisual(false)
+	end)
+
+	btn.MouseLeave:Connect(function()
+		isHovered = false
+		if activeInput and activeInput.UserInputType == Enum.UserInputType.MouseButton1 then
+			activeInput = nil
+		end
+		RefreshVisual(false)
+	end)
+
+	btn.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			activeInput = input
+			if not opts.muteSound then
+				PlayUISound(soundKind)
+			end
+			RefreshVisual(false)
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End and activeInput == input then
+					activeInput = nil
+					RefreshVisual(false)
+				end
+			end)
+		end
+	end)
+
+	btn.InputEnded:Connect(function(input)
+		if activeInput == input then
+			activeInput = nil
+			RefreshVisual(false)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if activeInput == input then
+			activeInput = nil
+			RefreshVisual(false)
+		end
+	end)
+
+	return function()
+		RefreshVisual(false)
+	end
+end
 
 local function AddGradient(parent, colorSequence, rotation)
 	local grad = Instance.new("UIGradient")
@@ -253,93 +511,269 @@ if not parentOk or not ScreenGui.Parent then
 	ScreenGui.Parent = PlayerGui
 end
 
+local function GetViewportBounds()
+	local w = ScreenGui.AbsoluteSize.X
+	local h = ScreenGui.AbsoluteSize.Y
+	if w <= 0 or h <= 0 then
+		local cam = workspace.CurrentCamera
+		if cam then
+			w = cam.ViewportSize.X
+			h = cam.ViewportSize.Y
+		end
+	end
+	return math.max(w, 1), math.max(h, 1)
+end
+
 local EXPANDED_W, EXPANDED_H = 580, 460
 local COLLAPSED_H = 46
+local VIEWER_W, VIEWER_H = 420, 420
+local VIEWER_GAP = 18
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "Main"
 MainFrame.Size = UDim2.fromOffset(EXPANDED_W, EXPANDED_H)
-MainFrame.Position = UDim2.new(0.5, -EXPANDED_W / 2, 0.5, -EXPANDED_H / 2)
-MainFrame.BackgroundColor3 = MonoPalette.WhiteBright
+MainFrame.Position = UDim2.fromOffset(0, 0)
+MainFrame.BackgroundTransparency = 1
 MainFrame.BorderSizePixel = 0
-MainFrame.ClipsDescendants = true
+MainFrame.ClipsDescendants = false
 MainFrame.Active = true
 MainFrame.Parent = ScreenGui
 
-AddGradient(MainFrame, ColorSequence.new({
+local MainBg = Instance.new("Frame")
+MainBg.Name = "MainBg"
+MainBg.Size = UDim2.new(1, 0, 1, 0)
+MainBg.BackgroundColor3 = MonoPalette.WhiteBright
+MainBg.BorderSizePixel = 0
+MainBg.ClipsDescendants = true
+MainBg.ZIndex = 1
+MainBg.Parent = MainFrame
+
+AddGradient(MainBg, ColorSequence.new({
 	ColorSequenceKeypoint.new(0, MonoPalette.MainBgStart),
 	ColorSequenceKeypoint.new(0.5, MonoPalette.MainBgMid),
 	ColorSequenceKeypoint.new(1, MonoPalette.MainBgEnd),
 }), 135)
+Instance.new("UICorner", MainBg).CornerRadius = UDim.new(0, 14)
 
-Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 14)
+local MainOuterGlow = AttachOuterGlow(MainFrame, {
+	name = "MainOuterGlow",
+	size = UDim2.new(1, 44, 1, 44),
+	offsetY = 0,
+	color = MonoPalette.Glow,
+	transparency = 0.45,
+	zIndex = -2,
+})
 
--- Floating Restore Button (Immortal Style)
+task.defer(function()
+	local sw, sh = GetViewportBounds()
+	MainFrame.Position = UDim2.fromOffset(
+		math.max(12, math.floor((sw - EXPANDED_W) * 0.5)),
+		math.max(12, math.floor((sh - EXPANDED_H) * 0.5))
+	)
+end)
+
+-- Top-Left Toggle UI Button ("ToggleUICornor5") without shadow, matching Header LogoIcon
 local ToggleBtn = Instance.new("TextButton")
-ToggleBtn.Name = "Toggle"
-ToggleBtn.Size = UDim2.fromOffset(60, 60)
-ToggleBtn.Position = UDim2.new(1, -80, 0.5, -30)
+ToggleBtn.Name = "ToggleUICornor5"
+ToggleBtn.Size = UDim2.fromOffset(46, 46)
+ToggleBtn.Position = UDim2.fromOffset(14, 14)
 ToggleBtn.BackgroundColor3 = MonoPalette.WhiteBright
 ToggleBtn.Text = ""
-ToggleBtn.Visible = false
+ToggleBtn.Visible = true
 ToggleBtn.ZIndex = 100
 ToggleBtn.Active = true
 ToggleBtn.Parent = ScreenGui
 
 AddGradient(ToggleBtn, ColorSequence.new({
-	ColorSequenceKeypoint.new(0, MonoPalette.RowStart),
-	ColorSequenceKeypoint.new(1, MonoPalette.RowEnd),
+	ColorSequenceKeypoint.new(0, MonoPalette.MainBgStart),
+	ColorSequenceKeypoint.new(0.5, MonoPalette.MainBgMid),
+	ColorSequenceKeypoint.new(1, MonoPalette.MainBgEnd),
 }), 135)
-Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(1, 0)
+Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(0, 12)
 AddImmortalStroke(ToggleBtn, 1.2, 0.22, 45, true)
 
 local ToggleIcon = Instance.new("ImageLabel")
-ToggleIcon.Size = UDim2.fromOffset(32, 32)
-ToggleIcon.Position = UDim2.new(0.5, -16, 0.5, -16)
+ToggleIcon.Size = UDim2.fromOffset(24, 24)
+ToggleIcon.Position = UDim2.fromOffset(11, 11)
 ToggleIcon.BackgroundTransparency = 1
-ToggleIcon.Image = "rbxassetid://93664761702799"
+ToggleIcon.Image = "rbxassetid://74437580986939"
 ToggleIcon.ScaleType = Enum.ScaleType.Fit
 ToggleIcon.ZIndex = 101
 ToggleIcon.Parent = ToggleBtn
 Instance.new("UICorner", ToggleIcon).CornerRadius = UDim.new(0, 8)
 
-local function Dragify(frame, dragHandle)
+-- ================= SCRIPT VIEWER =================
+local Modal = Instance.new("Frame")
+Modal.Name = "ScriptViewerRight"
+Modal.Size = UDim2.fromOffset(VIEWER_W, VIEWER_H)
+Modal.Position = UDim2.fromOffset(16, 60)
+Modal.BackgroundTransparency = 1
+Modal.BorderSizePixel = 0
+Modal.ClipsDescendants = false
+Modal.Visible = false
+Modal.Active = true
+Modal.ZIndex = 65
+Modal.Parent = ScreenGui
+
+local ModalBg = Instance.new("Frame")
+ModalBg.Name = "ModalBg"
+ModalBg.Size = UDim2.new(1, 0, 1, 0)
+ModalBg.BackgroundColor3 = MonoPalette.WhiteBright
+ModalBg.BackgroundTransparency = 0
+ModalBg.BorderSizePixel = 0
+ModalBg.ClipsDescendants = true
+ModalBg.ZIndex = 65
+ModalBg.Parent = Modal
+
+AddGradient(ModalBg, ColorSequence.new({
+	ColorSequenceKeypoint.new(0, MonoPalette.MainBgStart),
+	ColorSequenceKeypoint.new(0.5, MonoPalette.MainBgMid),
+	ColorSequenceKeypoint.new(1, MonoPalette.MainBgEnd),
+}), 135)
+Instance.new("UICorner", ModalBg).CornerRadius = UDim.new(0, 12)
+AddImmortalStroke(ModalBg, 1, 0.25, 45, false)
+
+local ViewerOuterGlow = AttachOuterGlow(Modal, {
+	name = "ViewerOuterGlow",
+	size = UDim2.new(1, 44, 1, 44),
+	offsetY = 0,
+	color = MonoPalette.Glow,
+	transparency = 0.45,
+	zIndex = 64,
+})
+
+local ViewerDivider = Instance.new("Frame")
+ViewerDivider.Name = "ViewerDivider"
+ViewerDivider.Size = UDim2.new(1, -28, 0, 1)
+ViewerDivider.Position = UDim2.fromOffset(14, 38)
+ViewerDivider.BackgroundColor3 = MonoPalette.WhiteBright
+ViewerDivider.BackgroundTransparency = 0.15
+ViewerDivider.BorderSizePixel = 0
+ViewerDivider.ZIndex = 66
+ViewerDivider.Parent = Modal
+
+AddGradient(ViewerDivider, ColorSequence.new({
+	ColorSequenceKeypoint.new(0, MonoPalette.RowStart),
+	ColorSequenceKeypoint.new(0.5, MonoPalette.WhiteBright),
+	ColorSequenceKeypoint.new(1, MonoPalette.RowStart),
+}), 0)
+
+local function ClampPositionToScreen(targetX, targetY, width, height, margin)
+	local pad = margin or 12
+	local screenW, screenH = GetViewportBounds()
+	local maxX = math.max(pad, screenW - width - pad)
+	local maxY = math.max(pad, screenH - height - pad)
+	return math.clamp(targetX, pad, maxX), math.clamp(targetY, pad, maxY)
+end
+
+local function SyncViewerToMain(animatePos)
+	if not Modal.Visible then return end
+	local pad = 12
+	local screenW, screenH = GetViewportBounds()
+	local mainPos = MainFrame.AbsolutePosition
+	local mainSize = MainFrame.AbsoluteSize
+
+	local viewerW = math.min(VIEWER_W, math.max(240, screenW - (pad * 2)))
+	local viewerH = math.min(VIEWER_H, math.max(220, screenH - (pad * 2)))
+	Modal.Size = UDim2.fromOffset(viewerW, viewerH)
+
+	local targetX = mainPos.X + mainSize.X + VIEWER_GAP
+	if targetX + viewerW > screenW - pad then
+		local leftX = mainPos.X - viewerW - VIEWER_GAP
+		if leftX >= pad then
+			targetX = leftX
+		else
+			targetX = math.floor((screenW - viewerW) * 0.5)
+		end
+	end
+	targetX = math.clamp(targetX, pad, math.max(pad, screenW - viewerW - pad))
+
+	local targetY = math.clamp(mainPos.Y, pad, math.max(pad, screenH - viewerH - pad))
+	local goalPos = UDim2.fromOffset(targetX, targetY)
+
+	if animatePos then
+		PlayTween(Modal, AnimInfo.OverlayIn, { Position = goalPos })
+	else
+		Modal.Position = goalPos
+	end
+end
+
+local function Dragify(frame, dragHandle, ignoreDraggableFlag)
 	dragHandle = dragHandle or frame
-	local dragging = false
-	local dragInput, dragStart, startPos
+	local activeDragInput = nil
+	local dragStartPos = Vector2.zero
+	local frameOriginPos = Vector2.zero
 
 	dragHandle.InputBegan:Connect(function(input)
-		if frame == MainFrame and not isUIDraggable then return end
+		if frame == MainFrame and not ignoreDraggableFlag and not isUIDraggable then return end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			dragInput = input
-			dragStart = input.Position
-			startPos = frame.Position
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					dragging = false
-				end
-			end)
-		end
-	end)
-
-	dragHandle.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			dragInput = input
+			activeDragInput = input
+			dragStartPos = Vector2.new(input.Position.X, input.Position.Y)
+			local absPos = frame.AbsolutePosition
+			frameOriginPos = Vector2.new(absPos.X, absPos.Y)
+			frame.Position = UDim2.fromOffset(frameOriginPos.X, frameOriginPos.Y)
 		end
 	end)
 
 	UserInputService.InputChanged:Connect(function(input)
-		if input == dragInput and dragging then
-			local delta = input.Position - dragStart
-			frame.Position = UDim2.new(
-				startPos.X.Scale,
-				startPos.X.Offset + delta.X,
-				startPos.Y.Scale,
-				startPos.Y.Offset + delta.Y
-			)
+		if activeDragInput and input == activeDragInput then
+			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+				local deltaX = input.Position.X - dragStartPos.X
+				local deltaY = input.Position.Y - dragStartPos.Y
+				local rawX = frameOriginPos.X + deltaX
+				local rawY = frameOriginPos.Y + deltaY
+				local size = frame.AbsoluteSize
+				local clampedX, clampedY = ClampPositionToScreen(rawX, rawY, size.X, size.Y, 12)
+
+				frame.Position = UDim2.fromOffset(clampedX, clampedY)
+				if frame == MainFrame then
+					SyncViewerToMain(false)
+				end
+			end
 		end
 	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if activeDragInput == input then
+			activeDragInput = nil
+		end
+	end)
+end
+
+local function SetViewerFade(trans)
+	ModalBg.BackgroundTransparency = trans
+	ViewerDivider.BackgroundTransparency = math.clamp(trans + 0.15, 0, 1)
+	ViewerOuterGlow.ImageTransparency = math.clamp(trans + 0.45, 0, 1)
+end
+
+local viewerClosing = false
+local function CloseViewer()
+	if not Modal.Visible or viewerClosing then return end
+	viewerClosing = true
+	PlayTween(ViewerOuterGlow, AnimInfo.OverlayOut, { ImageTransparency = 1 })
+	PlayTween(ViewerDivider, AnimInfo.OverlayOut, { BackgroundTransparency = 1 })
+	local tw = PlayTween(ModalBg, AnimInfo.OverlayOut, { BackgroundTransparency = 1 })
+	if tw then
+		tw.Completed:Connect(function()
+			Modal.Visible = false
+			SetViewerFade(0)
+			viewerClosing = false
+		end)
+	else
+		Modal.Visible = false
+		SetViewerFade(0)
+		viewerClosing = false
+	end
+end
+
+local function OpenViewerRightSide()
+	viewerClosing = false
+	Modal.Visible = true
+	SetViewerFade(1)
+	SyncViewerToMain(false)
+	PlayTween(ModalBg, AnimInfo.OverlayIn, { BackgroundTransparency = 0 })
+	PlayTween(ViewerDivider, AnimInfo.OverlayIn, { BackgroundTransparency = 0.15 })
+	PlayTween(ViewerOuterGlow, AnimInfo.OverlayIn, { ImageTransparency = 0.45 })
 end
 
 -- Header
@@ -348,6 +782,7 @@ Header.Name = "Header"
 Header.Size = UDim2.new(1, 0, 0, COLLAPSED_H)
 Header.BackgroundTransparency = 1
 Header.Active = true
+Header.ZIndex = 2
 Header.Parent = MainFrame
 
 local LogoIcon = Instance.new("ImageLabel")
@@ -356,6 +791,7 @@ LogoIcon.Position = UDim2.fromOffset(14, 11)
 LogoIcon.BackgroundTransparency = 1
 LogoIcon.Image = "rbxassetid://74437580986939"
 LogoIcon.ScaleType = Enum.ScaleType.Fit
+LogoIcon.ZIndex = 2
 LogoIcon.Parent = Header
 Instance.new("UICorner", LogoIcon).CornerRadius = UDim.new(0, 8)
 
@@ -368,6 +804,7 @@ Logo.TextColor3 = MonoPalette.WhiteBright
 Logo.TextSize = 14
 Logo.Font = Enum.Font.GothamBold
 Logo.TextXAlignment = Enum.TextXAlignment.Left
+Logo.ZIndex = 2
 Logo.Parent = Header
 
 AddGradient(Logo, ColorSequence.new({
@@ -378,10 +815,11 @@ AddGradient(Logo, ColorSequence.new({
 
 -- Search Bar
 local SearchFrame = Instance.new("Frame")
-SearchFrame.Size = UDim2.fromOffset(216, 30)
+SearchFrame.Size = UDim2.fromOffset(246, 30)
 SearchFrame.Position = UDim2.fromOffset(156, 8)
 SearchFrame.BackgroundColor3 = MonoPalette.WhiteBright
 SearchFrame.BorderSizePixel = 0
+SearchFrame.ZIndex = 2
 SearchFrame.Parent = Header
 StyleRowFrame(SearchFrame, 8, 0.2)
 
@@ -397,6 +835,7 @@ SearchBox.Font = Enum.Font.GothamMedium
 SearchBox.TextXAlignment = Enum.TextXAlignment.Left
 SearchBox.ClearTextOnFocus = false
 SearchBox.Text = ""
+SearchBox.ZIndex = 3
 SearchBox.Parent = SearchFrame
 
 local SearchBtn = Instance.new("TextButton")
@@ -408,11 +847,19 @@ SearchBtn.TextColor3 = MonoPalette.KnobDark
 SearchBtn.TextSize = 13
 SearchBtn.Font = Enum.Font.GothamBold
 SearchBtn.BorderSizePixel = 0
+SearchBtn.ZIndex = 3
 SearchBtn.Parent = SearchFrame
 Instance.new("UICorner", SearchBtn).CornerRadius = UDim.new(0, 6)
+ApplyButtonFade(SearchBtn, {
+	textSize = 13,
+	idleBg = MonoPalette.WhiteSoft,
+	hoverBg = MonoPalette.WhiteBright,
+	pressBg = MonoPalette.GrayMuted,
+	pressBgTransparency = 0.2,
+	sound = "Accent",
+})
 
--- Header Action Buttons (Rollup/Minimize, Close)
-local function MakeHeaderBtn(name, txt, offsetX)
+local function MakeHeaderBtn(name, txt, offsetX, soundType)
 	local btn = Instance.new("TextButton")
 	btn.Name = name
 	btn.Size = UDim2.fromOffset(26, 26)
@@ -423,42 +870,42 @@ local function MakeHeaderBtn(name, txt, offsetX)
 	btn.TextSize = 14
 	btn.Font = Enum.Font.GothamBold
 	btn.BorderSizePixel = 0
+	btn.ZIndex = 2
 	btn.Parent = Header
 	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
 
-	btn.MouseEnter:Connect(function()
-		TweenService:Create(btn, TweenInfo.new(0.15), {
-			BackgroundColor3 = MonoPalette.WhiteSoft,
-			TextColor3 = MonoPalette.KnobDark,
-		}):Play()
-	end)
-	btn.MouseLeave:Connect(function()
-		TweenService:Create(btn, TweenInfo.new(0.15), {
-			BackgroundColor3 = MonoPalette.BtnBg,
-			TextColor3 = MonoPalette.WhiteSoft,
-		}):Play()
-	end)
+	ApplyButtonFade(btn, {
+		textSize = 14,
+		idleBg = MonoPalette.BtnBg,
+		hoverBg = MonoPalette.WhiteSoft,
+		pressBg = MonoPalette.GrayMuted,
+		idleFg = MonoPalette.WhiteSoft,
+		hoverFg = MonoPalette.KnobDark,
+		pressFg = MonoPalette.KnobDark,
+		pressBgTransparency = 0.15,
+		sound = soundType or "Press",
+	})
 	return btn
 end
 
-local MinBtn = MakeHeaderBtn("MinBtn", "−", -68)
-local CloseBtn = MakeHeaderBtn("CloseBtn", "×", -38)
+local CloseBtn = MakeHeaderBtn("CloseBtn", "×", -38, "Accent")
 
--- Body Container (for Rollup / Collapse animation)
+-- Body Container
 local Body = Instance.new("Frame")
 Body.Name = "Body"
 Body.Size = UDim2.new(1, 0, 1, -COLLAPSED_H)
 Body.Position = UDim2.fromOffset(0, COLLAPSED_H)
 Body.BackgroundTransparency = 1
+Body.ZIndex = 2
 Body.Parent = MainFrame
 
--- Top Divider (Immortal Gradient Line)
 local TopDivider = Instance.new("Frame")
 TopDivider.Size = UDim2.new(1, -28, 0, 1)
 TopDivider.Position = UDim2.fromOffset(14, 0)
 TopDivider.BackgroundColor3 = MonoPalette.WhiteBright
 TopDivider.BackgroundTransparency = 0.15
 TopDivider.BorderSizePixel = 0
+TopDivider.ZIndex = 2
 TopDivider.Parent = Body
 
 AddGradient(TopDivider, ColorSequence.new({
@@ -472,6 +919,7 @@ local TabBar = Instance.new("Frame")
 TabBar.Size = UDim2.new(1, -28, 0, 32)
 TabBar.Position = UDim2.fromOffset(14, 6)
 TabBar.BackgroundTransparency = 1
+TabBar.ZIndex = 2
 TabBar.Parent = Body
 
 local TL = Instance.new("UIListLayout", TabBar)
@@ -479,7 +927,9 @@ TL.FillDirection = Enum.FillDirection.Horizontal
 TL.Padding = UDim.new(0, 8)
 TL.VerticalAlignment = Enum.VerticalAlignment.Center
 
-local function MakeTab(txt, activeDefault)
+local TabRefreshCallbacks = {}
+
+local function MakeTab(tabKey, txt, activeDefault)
 	local b = Instance.new("TextButton")
 	b.Size = UDim2.fromOffset(#txt * 7 + 26, 26)
 	b.BackgroundColor3 = activeDefault and MonoPalette.WhiteSoft or MonoPalette.BtnBg
@@ -488,13 +938,30 @@ local function MakeTab(txt, activeDefault)
 	b.TextSize = 11
 	b.Font = Enum.Font.GothamBold
 	b.BorderSizePixel = 0
+	b.ZIndex = 3
 	b.Parent = TabBar
 	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+
+	local refreshFn = ApplyButtonFade(b, {
+		textSize = 11,
+		dynamicState = true,
+		isActive = function() return CurrentTab == tabKey end,
+		activeBg = MonoPalette.WhiteSoft,
+		activeFg = MonoPalette.KnobDark,
+		idleBg = MonoPalette.BtnBg,
+		hoverBg = MonoPalette.BtnHover,
+		pressBg = MonoPalette.BtnPress,
+		idleFg = MonoPalette.WhiteSoft,
+		pressBgTransparency = 0.22,
+		pressTextTransparency = 0.2,
+		sound = "Press",
+	})
+	TabRefreshCallbacks[tabKey] = refreshFn
 	return b
 end
 
-local FreeTab = MakeTab("ALL", true)
-local ThisGameTab = MakeTab("THIS GAME", false)
+local FreeTab = MakeTab("Free", "ALL", true)
+local ThisGameTab = MakeTab("ThisGame", "THIS GAME", false)
 
 local StatusLabel = Instance.new("TextLabel")
 StatusLabel.Size = UDim2.new(1, -200, 1, 0)
@@ -505,26 +972,24 @@ StatusLabel.TextSize = 11
 StatusLabel.Font = Enum.Font.GothamMedium
 StatusLabel.TextXAlignment = Enum.TextXAlignment.Right
 StatusLabel.Visible = false
+StatusLabel.ZIndex = 2
 StatusLabel.Parent = TabBar
 
 local function SetActiveTabStyle(tabName)
-	local tabs = {
-		Free = FreeTab,
-		ThisGame = ThisGameTab,
-	}
-	for name, btn in pairs(tabs) do
-		local active = (name == tabName)
-		btn.BackgroundColor3 = active and MonoPalette.WhiteSoft or MonoPalette.BtnBg
-		btn.TextColor3 = active and MonoPalette.KnobDark or MonoPalette.WhiteSoft
+	for name, refreshFn in pairs(TabRefreshCallbacks) do
+		if refreshFn then
+			refreshFn()
+		end
 	end
 end
 
--- Game Info Strip (Game Name on LEFT, COPY ID & COPY NAME on RIGHT)
+-- Game Info Strip
 local GameInfoBar = Instance.new("Frame")
 GameInfoBar.Size = UDim2.new(1, -28, 0, 26)
 GameInfoBar.Position = UDim2.fromOffset(14, 42)
 GameInfoBar.BackgroundColor3 = MonoPalette.WhiteBright
 GameInfoBar.BorderSizePixel = 0
+GameInfoBar.ZIndex = 2
 GameInfoBar.Parent = Body
 StyleRowFrame(GameInfoBar, 8, 0.2)
 
@@ -538,6 +1003,7 @@ GameInfoLabel.TextSize = 11
 GameInfoLabel.Font = Enum.Font.GothamBold
 GameInfoLabel.TextXAlignment = Enum.TextXAlignment.Left
 GameInfoLabel.TextTruncate = Enum.TextTruncate.AtEnd
+GameInfoLabel.ZIndex = 3
 GameInfoLabel.Parent = GameInfoBar
 
 local CopyIdBtn = Instance.new("TextButton")
@@ -550,8 +1016,17 @@ CopyIdBtn.TextSize = 10
 CopyIdBtn.Font = Enum.Font.GothamBold
 CopyIdBtn.BorderSizePixel = 0
 CopyIdBtn.Visible = false
+CopyIdBtn.ZIndex = 3
 CopyIdBtn.Parent = GameInfoBar
 Instance.new("UICorner", CopyIdBtn).CornerRadius = UDim.new(0, 5)
+ApplyButtonFade(CopyIdBtn, {
+	textSize = 10,
+	idleBg = MonoPalette.BtnBg,
+	hoverBg = MonoPalette.BtnHover,
+	pressBg = MonoPalette.BtnPress,
+	pressBgTransparency = 0.22,
+	sound = "Accent",
+})
 
 local CopyNameBtn = Instance.new("TextButton")
 CopyNameBtn.Size = UDim2.fromOffset(66, 18)
@@ -563,8 +1038,17 @@ CopyNameBtn.TextSize = 10
 CopyNameBtn.Font = Enum.Font.GothamBold
 CopyNameBtn.BorderSizePixel = 0
 CopyNameBtn.Visible = false
+CopyNameBtn.ZIndex = 3
 CopyNameBtn.Parent = GameInfoBar
 Instance.new("UICorner", CopyNameBtn).CornerRadius = UDim.new(0, 5)
+ApplyButtonFade(CopyNameBtn, {
+	textSize = 10,
+	idleBg = MonoPalette.WhiteSoft,
+	hoverBg = MonoPalette.WhiteBright,
+	pressBg = MonoPalette.GrayMuted,
+	pressBgTransparency = 0.2,
+	sound = "Accent",
+})
 
 task.spawn(function()
 	CurrentGameId, CurrentGameName = GetCurrentGameInfo()
@@ -594,7 +1078,7 @@ local function SetCopyVisible(v)
 	end
 end
 
--- Script Containers (Dark Grey Grid Background - 3 Columns Per Row)
+-- Script Containers
 local Containers = {}
 for _, tab in ipairs({ "Free", "ThisGame", "Search" }) do
 	local sf = Instance.new("ScrollingFrame")
@@ -607,30 +1091,47 @@ for _, tab in ipairs({ "Free", "ThisGame", "Search" }) do
 	sf.ScrollBarThickness = 4
 	sf.ScrollBarImageColor3 = MonoPalette.GrayDeep
 	sf.CanvasSize = UDim2.new(0, 0, 0, 0)
+	sf.ZIndex = 2
 	sf.Parent = Body
 	sf.Visible = false
 	Instance.new("UICorner", sf).CornerRadius = UDim.new(0, 10)
 	AddImmortalStroke(sf, 1, 0.35, 45, false)
 
+	local padLeft, padRight = 8, 8
 	local pad = Instance.new("UIPadding")
 	pad.PaddingTop = UDim.new(0, 8)
 	pad.PaddingBottom = UDim.new(0, 10)
-	pad.PaddingLeft = UDim.new(0, 8)
-	pad.PaddingRight = UDim.new(0, 8)
+	pad.PaddingLeft = UDim.new(0, padLeft)
+	pad.PaddingRight = UDim.new(0, padRight)
 	pad.Parent = sf
 
+	local cols = 3
+	local padX, padY = 8, 10
 	local grid = Instance.new("UIGridLayout")
-	grid.CellSize = UDim2.fromOffset(162, 180)
-	grid.CellPadding = UDim2.fromOffset(8, 10)
+	grid.CellSize = UDim2.fromOffset(172, 180)
+	grid.CellPadding = UDim2.fromOffset(padX, padY)
 	grid.FillDirection = Enum.FillDirection.Horizontal
 	grid.HorizontalAlignment = Enum.HorizontalAlignment.Left
 	grid.VerticalAlignment = Enum.VerticalAlignment.Top
 	grid.SortOrder = Enum.SortOrder.LayoutOrder
 	grid.Parent = sf
 
+	local function SyncGridWidth()
+		local totalW = sf.AbsoluteSize.X
+		if totalW <= 0 then
+			totalW = EXPANDED_W - 28
+		end
+		local usableW = math.max(180, totalW - padLeft - padRight - sf.ScrollBarThickness - 2)
+		local cellW = math.floor((usableW - padX * (cols - 1)) / cols)
+		grid.CellSize = UDim2.fromOffset(cellW, 180)
+		sf.CanvasSize = UDim2.fromOffset(0, grid.AbsoluteContentSize.Y + 18)
+	end
+
+	sf:GetPropertyChangedSignal("AbsoluteSize"):Connect(SyncGridWidth)
 	grid:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
 		sf.CanvasSize = UDim2.fromOffset(0, grid.AbsoluteContentSize.Y + 18)
 	end)
+	task.defer(SyncGridWidth)
 
 	Containers[tab] = sf
 end
@@ -643,7 +1144,7 @@ LoadingFrame.BackgroundTransparency = 0.55
 LoadingFrame.BorderSizePixel = 0
 LoadingFrame.Visible = false
 LoadingFrame.ZIndex = 50
-LoadingFrame.Parent = MainFrame
+LoadingFrame.Parent = MainBg
 Instance.new("UICorner", LoadingFrame).CornerRadius = UDim.new(0, 14)
 
 local LoadingText = Instance.new("TextLabel")
@@ -656,33 +1157,54 @@ LoadingText.Font = Enum.Font.GothamBold
 LoadingText.ZIndex = 51
 LoadingText.Parent = LoadingFrame
 
--- ================= CONFIRM OVERLAYS =================
-local function CreateConfirmDialog(zBase, titleText, confirmBtnText, onConfirm)
+-- ================= CONFIRM OVERLAYS (CLOSE UI & EXECUTE UI) =================
+local function CreateConfirmDialog(zBase, titleText, confirmBtnText, glowName, onConfirm)
 	local overlay = Instance.new("Frame")
 	overlay.Size = UDim2.new(1, 0, 1, 0)
 	overlay.BackgroundColor3 = MonoPalette.PureBlack
-	overlay.BackgroundTransparency = 0.55
+	overlay.BackgroundTransparency = 1
 	overlay.BorderSizePixel = 0
+	overlay.ClipsDescendants = true
 	overlay.Visible = false
 	overlay.ZIndex = zBase
 	overlay.Active = true
 	overlay.Parent = MainFrame
+
 	Instance.new("UICorner", overlay).CornerRadius = UDim.new(0, 14)
 
 	local box = Instance.new("Frame")
 	box.Size = UDim2.fromOffset(320, 144)
 	box.Position = UDim2.new(0.5, -160, 0.5, -72)
-	box.BackgroundColor3 = MonoPalette.WhiteBright
+	box.BackgroundTransparency = 1
 	box.BorderSizePixel = 0
+	box.ClipsDescendants = false
 	box.ZIndex = zBase + 1
 	box.Parent = overlay
 
-	AddGradient(box, ColorSequence.new({
+	local boxBg = Instance.new("Frame")
+	boxBg.Size = UDim2.new(1, 0, 1, 0)
+	boxBg.BackgroundColor3 = MonoPalette.WhiteBright
+	boxBg.BackgroundTransparency = 1
+	boxBg.BorderSizePixel = 0
+	boxBg.ClipsDescendants = true
+	boxBg.ZIndex = zBase + 1
+	boxBg.Parent = box
+
+	AddGradient(boxBg, ColorSequence.new({
 		ColorSequenceKeypoint.new(0, MonoPalette.MainBgStart),
 		ColorSequenceKeypoint.new(1, MonoPalette.MainBgEnd),
 	}), 135)
-	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 10)
-	AddImmortalStroke(box, 1.2, 0.22, 45, true)
+	Instance.new("UICorner", boxBg).CornerRadius = UDim.new(0, 10)
+	local boxStroke = AddImmortalStroke(boxBg, 1, 1, 45, false)
+
+	local boxGlow = AttachOuterGlow(box, {
+		name = glowName or "DialogOuterGlow",
+		size = UDim2.new(1, 44, 1, 44),
+		offsetY = 0,
+		color = MonoPalette.Glow,
+		transparency = 1,
+		zIndex = zBase,
+	})
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, -24, 0, 68)
@@ -690,6 +1212,7 @@ local function CreateConfirmDialog(zBase, titleText, confirmBtnText, onConfirm)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = titleText
 	lbl.TextColor3 = MonoPalette.TitleStart
+	lbl.TextTransparency = 1
 	lbl.TextSize = 12
 	lbl.Font = Enum.Font.GothamMedium
 	lbl.TextWrapped = true
@@ -700,40 +1223,105 @@ local function CreateConfirmDialog(zBase, titleText, confirmBtnText, onConfirm)
 	yesBtn.Size = UDim2.fromOffset(132, 32)
 	yesBtn.Position = UDim2.new(0.5, -140, 1, -46)
 	yesBtn.BackgroundColor3 = MonoPalette.WhiteSoft
+	yesBtn.BackgroundTransparency = 1
 	yesBtn.Text = confirmBtnText
 	yesBtn.TextColor3 = MonoPalette.KnobDark
+	yesBtn.TextTransparency = 1
 	yesBtn.TextSize = 11
 	yesBtn.Font = Enum.Font.GothamBold
 	yesBtn.BorderSizePixel = 0
 	yesBtn.ZIndex = zBase + 2
 	yesBtn.Parent = box
 	Instance.new("UICorner", yesBtn).CornerRadius = UDim.new(0, 7)
+	ApplyButtonFade(yesBtn, {
+		textSize = 11,
+		idleBg = MonoPalette.WhiteSoft,
+		hoverBg = MonoPalette.WhiteBright,
+		pressBg = MonoPalette.GrayMuted,
+		pressBgTransparency = 0.2,
+		sound = "Accent",
+	})
 
 	local cancelBtn = Instance.new("TextButton")
 	cancelBtn.Size = UDim2.fromOffset(132, 32)
 	cancelBtn.Position = UDim2.new(0.5, 8, 1, -46)
 	cancelBtn.BackgroundColor3 = MonoPalette.BtnBg
+	cancelBtn.BackgroundTransparency = 1
 	cancelBtn.Text = "CANCEL"
 	cancelBtn.TextColor3 = MonoPalette.WhiteSoft
+	cancelBtn.TextTransparency = 1
 	cancelBtn.TextSize = 11
 	cancelBtn.Font = Enum.Font.GothamBold
 	cancelBtn.BorderSizePixel = 0
 	cancelBtn.ZIndex = zBase + 2
 	cancelBtn.Parent = box
 	Instance.new("UICorner", cancelBtn).CornerRadius = UDim.new(0, 7)
+	ApplyButtonFade(cancelBtn, {
+		textSize = 11,
+		idleBg = MonoPalette.BtnBg,
+		hoverBg = MonoPalette.BtnHover,
+		pressBg = MonoPalette.BtnPress,
+		pressBgTransparency = 0.22,
+		sound = "Press",
+	})
+
+	local closing = false
+	local function ShowDialog()
+		closing = false
+		overlay.Visible = true
+		overlay.BackgroundTransparency = 1
+		boxBg.BackgroundTransparency = 1
+		boxStroke.Transparency = 1
+		boxGlow.ImageTransparency = 1
+		lbl.TextTransparency = 1
+		yesBtn.BackgroundTransparency = 1
+		yesBtn.TextTransparency = 1
+		cancelBtn.BackgroundTransparency = 1
+		cancelBtn.TextTransparency = 1
+
+		PlayTween(overlay, AnimInfo.OverlayIn, { BackgroundTransparency = 0.55 })
+		PlayTween(boxBg, AnimInfo.OverlayIn, { BackgroundTransparency = 0 })
+		PlayTween(boxStroke, AnimInfo.OverlayIn, { Transparency = 0.25 })
+		PlayTween(boxGlow, AnimInfo.OverlayIn, { ImageTransparency = 0.45 })
+		PlayTween(lbl, AnimInfo.OverlayIn, { TextTransparency = 0 })
+		PlayTween(yesBtn, AnimInfo.OverlayIn, { BackgroundTransparency = 0, TextTransparency = 0 })
+		PlayTween(cancelBtn, AnimInfo.OverlayIn, { BackgroundTransparency = 0, TextTransparency = 0 })
+	end
+
+	local function HideDialog(afterFn)
+		if closing then return end
+		closing = true
+		PlayTween(overlay, AnimInfo.OverlayOut, { BackgroundTransparency = 1 })
+		PlayTween(boxStroke, AnimInfo.OverlayOut, { Transparency = 1 })
+		PlayTween(boxGlow, AnimInfo.OverlayOut, { ImageTransparency = 1 })
+		PlayTween(lbl, AnimInfo.OverlayOut, { TextTransparency = 1 })
+		PlayTween(yesBtn, AnimInfo.OverlayOut, { BackgroundTransparency = 1, TextTransparency = 1 })
+		PlayTween(cancelBtn, AnimInfo.OverlayOut, { BackgroundTransparency = 1, TextTransparency = 1 })
+		local tw = PlayTween(boxBg, AnimInfo.OverlayOut, { BackgroundTransparency = 1 })
+		if tw then
+			tw.Completed:Connect(function()
+				overlay.Visible = false
+				closing = false
+				if afterFn then afterFn() end
+			end)
+		else
+			overlay.Visible = false
+			closing = false
+			if afterFn then afterFn() end
+		end
+	end
 
 	cancelBtn.MouseButton1Click:Connect(function()
-		overlay.Visible = false
+		HideDialog()
 	end)
 	yesBtn.MouseButton1Click:Connect(function()
-		overlay.Visible = false
-		onConfirm()
+		HideDialog(onConfirm)
 	end)
 
-	return overlay, lbl
+	return overlay, lbl, ShowDialog
 end
 
-local ConfirmOverlay = CreateConfirmDialog(80, "Unload ScriptBlox UI?", "UNLOAD", function()
+local ConfirmOverlay, _, ShowUnloadConfirm = CreateConfirmDialog(80, "Unload ScriptBlox UI?", "UNLOAD", "CloseUIOuterGlow", function()
 	shared._ImmortalScriptBloxRunning = false
 	if ScreenGui then
 		pcall(function() ScreenGui:Destroy() end)
@@ -742,7 +1330,7 @@ local ConfirmOverlay = CreateConfirmDialog(80, "Unload ScriptBlox UI?", "UNLOAD"
 end)
 
 local CurrentExecCallback = nil
-local ExecConfirmOverlay, ExecConfirmText = CreateConfirmDialog(90, "Execute this script?", "EXECUTE", function()
+local ExecConfirmOverlay, ExecConfirmText, ShowExecConfirm = CreateConfirmDialog(90, "Execute this script?", "EXECUTE", "ExecuteUIOuterGlow", function()
 	if CurrentExecCallback then
 		local cb = CurrentExecCallback
 		CurrentExecCallback = nil
@@ -757,40 +1345,15 @@ local function PromptExecute(scriptTitle, callback)
 	end
 	ExecConfirmText.Text = 'Execute "' .. limitedTitle .. '"?'
 	CurrentExecCallback = callback
-	ExecConfirmOverlay.Visible = true
+	ShowExecConfirm()
 end
 
--- ================= SCRIPT VIEWER MODAL =================
-local ModalOverlay = Instance.new("Frame")
-ModalOverlay.Size = UDim2.new(1, 0, 1, 0)
-ModalOverlay.BackgroundColor3 = MonoPalette.PureBlack
-ModalOverlay.BackgroundTransparency = 0.55
-ModalOverlay.BorderSizePixel = 0
-ModalOverlay.Visible = false
-ModalOverlay.ZIndex = 60
-ModalOverlay.Active = true
-ModalOverlay.Parent = MainFrame
-Instance.new("UICorner", ModalOverlay).CornerRadius = UDim.new(0, 14)
-
-local Modal = Instance.new("Frame")
-Modal.Size = UDim2.fromOffset(540, 420)
-Modal.Position = UDim2.new(0.5, -270, 0.5, -210)
-Modal.BackgroundColor3 = MonoPalette.WhiteBright
-Modal.BorderSizePixel = 0
-Modal.ZIndex = 61
-Modal.Parent = ModalOverlay
-
-AddGradient(Modal, ColorSequence.new({
-	ColorSequenceKeypoint.new(0, MonoPalette.MainBgStart),
-	ColorSequenceKeypoint.new(0.5, MonoPalette.MainBgMid),
-	ColorSequenceKeypoint.new(1, MonoPalette.MainBgEnd),
-}), 135)
-Instance.new("UICorner", Modal).CornerRadius = UDim.new(0, 12)
-
+-- ================= SCRIPT VIEWER UI ELEMENTS =================
 local MH = Instance.new("Frame")
 MH.Size = UDim2.new(1, 0, 0, 38)
 MH.BackgroundTransparency = 1
-MH.ZIndex = 62
+MH.Active = true
+MH.ZIndex = 66
 MH.Parent = Modal
 
 local MT = Instance.new("TextLabel")
@@ -803,7 +1366,7 @@ MT.TextSize = 13
 MT.Font = Enum.Font.GothamBold
 MT.TextXAlignment = Enum.TextXAlignment.Left
 MT.TextTruncate = Enum.TextTruncate.AtEnd
-MT.ZIndex = 62
+MT.ZIndex = 66
 MT.Parent = MH
 
 local MC = Instance.new("TextButton")
@@ -815,63 +1378,112 @@ MC.TextColor3 = MonoPalette.WhiteSoft
 MC.TextSize = 15
 MC.Font = Enum.Font.GothamBold
 MC.BorderSizePixel = 0
-MC.ZIndex = 63
+MC.ZIndex = 67
 MC.Parent = MH
 Instance.new("UICorner", MC).CornerRadius = UDim.new(0, 7)
-MC.MouseButton1Click:Connect(function()
-	ModalOverlay.Visible = false
-end)
+ApplyButtonFade(MC, {
+	textSize = 15,
+	idleBg = MonoPalette.BtnBg,
+	hoverBg = MonoPalette.WhiteSoft,
+	pressBg = MonoPalette.GrayMuted,
+	idleFg = MonoPalette.WhiteSoft,
+	hoverFg = MonoPalette.KnobDark,
+	pressFg = MonoPalette.KnobDark,
+	pressBgTransparency = 0.15,
+	sound = "Press",
+})
+MC.MouseButton1Click:Connect(CloseViewer)
 
 local ModalTabBar = Instance.new("Frame")
 ModalTabBar.Size = UDim2.new(1, -28, 0, 30)
-ModalTabBar.Position = UDim2.fromOffset(14, 40)
+ModalTabBar.Position = UDim2.fromOffset(14, 43)
 ModalTabBar.BackgroundColor3 = MonoPalette.WhiteBright
 ModalTabBar.BorderSizePixel = 0
-ModalTabBar.ZIndex = 62
+ModalTabBar.ZIndex = 66
 ModalTabBar.Parent = Modal
 StyleRowFrame(ModalTabBar, 8, 0.2, true)
 
-local DescTabBtn = Instance.new("TextButton")
-DescTabBtn.Size = UDim2.new(0.33, 0, 1, 0)
-DescTabBtn.BackgroundTransparency = 1
-DescTabBtn.Text = "DESCRIPTION"
-DescTabBtn.TextColor3 = MonoPalette.WhiteBright
-DescTabBtn.Font = Enum.Font.GothamBold
-DescTabBtn.TextSize = 11
-DescTabBtn.ZIndex = 63
-DescTabBtn.Parent = ModalTabBar
+local activeModalTab = "Desc"
+local ModalTabRefreshers = {}
 
-local CodeTabBtn = Instance.new("TextButton")
-CodeTabBtn.Size = UDim2.new(0.34, 0, 1, 0)
-CodeTabBtn.Position = UDim2.new(0.33, 0, 0, 0)
-CodeTabBtn.BackgroundTransparency = 1
-CodeTabBtn.Text = "RAW CODE"
-CodeTabBtn.TextColor3 = MonoPalette.GrayMuted
-CodeTabBtn.Font = Enum.Font.GothamBold
-CodeTabBtn.TextSize = 11
-CodeTabBtn.ZIndex = 63
-CodeTabBtn.Parent = ModalTabBar
+local function MakeModalTabBtn(tabKey, posScale, sizeScale, labelText, activeColor)
+	local baseSize = 11
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(sizeScale, 0, 1, 0)
+	btn.Position = UDim2.new(posScale, 0, 0, 0)
+	btn.BackgroundTransparency = 1
+	btn.Text = labelText
+	btn.TextColor3 = (activeModalTab == tabKey) and activeColor or MonoPalette.GrayMuted
+	btn.TextTransparency = 0
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = baseSize
+	btn.TextWrapped = false
+	btn.TextTruncate = Enum.TextTruncate.AtEnd
+	btn.ZIndex = 67
+	btn.Parent = ModalTabBar
 
-local CommentsTabBtn = Instance.new("TextButton")
-CommentsTabBtn.Size = UDim2.new(0.33, 0, 1, 0)
-CommentsTabBtn.Position = UDim2.new(0.67, 0, 0, 0)
-CommentsTabBtn.BackgroundTransparency = 1
-CommentsTabBtn.Text = "COMMENTS (...)"
-CommentsTabBtn.TextColor3 = MonoPalette.GrayMuted
-CommentsTabBtn.Font = Enum.Font.GothamBold
-CommentsTabBtn.TextSize = 11
-CommentsTabBtn.ZIndex = 63
-CommentsTabBtn.Parent = ModalTabBar
+	local activeInput = nil
+	local isHovered = false
+
+	local function RefreshTab()
+		local holding = (activeInput ~= nil)
+		local targetCol = (activeModalTab == tabKey) and activeColor or (isHovered and MonoPalette.WhiteBright or MonoPalette.GrayMuted)
+		local targetTextTrans = holding and 0.28 or (isHovered and 0 or 0)
+		PlayTween(btn, holding and AnimInfo.Press or AnimInfo.Hover, {
+			TextColor3 = targetCol,
+			TextTransparency = targetTextTrans,
+		})
+	end
+
+	btn.MouseEnter:Connect(function()
+		isHovered = true
+		PlayUISound("Hover")
+		RefreshTab()
+	end)
+	btn.MouseLeave:Connect(function()
+		isHovered = false
+		if activeInput and activeInput.UserInputType == Enum.UserInputType.MouseButton1 then
+			activeInput = nil
+		end
+		RefreshTab()
+	end)
+	btn.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			activeInput = input
+			PlayUISound("Press")
+			RefreshTab()
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End and activeInput == input then
+					activeInput = nil
+					RefreshTab()
+				end
+			end)
+		end
+	end)
+	btn.InputEnded:Connect(function(input)
+		if activeInput == input then
+			activeInput = nil
+			RefreshTab()
+		end
+	end)
+
+	ModalTabRefreshers[tabKey] = RefreshTab
+	return btn
+end
+
+local DescTabBtn = MakeModalTabBtn("Desc", 0, 0.33, "DESCRIPTION", MonoPalette.WhiteBright)
+local CodeTabBtn = MakeModalTabBtn("Code", 0.33, 0.34, "RAW CODE", MonoPalette.CodeText)
+local CommentsTabBtn = MakeModalTabBtn("Comments", 0.67, 0.33, "COMMENTS (...)", MonoPalette.WhiteBright)
 
 local DS = Instance.new("ScrollingFrame")
-DS.Size = UDim2.new(1, -28, 1, -124)
-DS.Position = UDim2.fromOffset(14, 76)
+DS.Size = UDim2.new(1, -28, 1, -127)
+DS.Position = UDim2.fromOffset(14, 79)
 DS.BackgroundColor3 = MonoPalette.WhiteBright
 DS.BorderSizePixel = 0
 DS.ScrollBarThickness = 4
 DS.ScrollBarImageColor3 = MonoPalette.GrayMuted
 DS.Visible = true
-DS.ZIndex = 62
+DS.ZIndex = 66
 DS.Parent = Modal
 StyleRowFrame(DS, 10, 0.2, true)
 
@@ -897,14 +1509,14 @@ DescAuthor.Font = Enum.Font.GothamBold
 DescAuthor.TextXAlignment = Enum.TextXAlignment.Left
 
 local SS = Instance.new("ScrollingFrame")
-SS.Size = UDim2.new(1, -28, 1, -124)
-SS.Position = UDim2.fromOffset(14, 76)
+SS.Size = UDim2.new(1, -28, 1, -127)
+SS.Position = UDim2.fromOffset(14, 79)
 SS.BackgroundColor3 = MonoPalette.CodeBg
 SS.BorderSizePixel = 0
 SS.ScrollBarThickness = 4
 SS.ScrollBarImageColor3 = MonoPalette.GrayMuted
 SS.Visible = false
-SS.ZIndex = 62
+SS.ZIndex = 66
 SS.Parent = Modal
 Instance.new("UICorner", SS).CornerRadius = UDim.new(0, 10)
 
@@ -925,12 +1537,12 @@ SC.TextXAlignment = Enum.TextXAlignment.Left
 SC.TextYAlignment = Enum.TextYAlignment.Top
 SC.TextWrapped = true
 SC.AutomaticSize = Enum.AutomaticSize.Y
-SC.ZIndex = 62
+SC.ZIndex = 66
 SC.Parent = SS
 
 local CS = Instance.new("ScrollingFrame")
-CS.Size = UDim2.new(1, -28, 1, -86)
-CS.Position = UDim2.fromOffset(14, 76)
+CS.Size = UDim2.new(1, -28, 1, -89)
+CS.Position = UDim2.fromOffset(14, 79)
 CS.BackgroundColor3 = MonoPalette.WhiteBright
 CS.BorderSizePixel = 0
 CS.ScrollBarThickness = 4
@@ -938,7 +1550,7 @@ CS.ScrollBarImageColor3 = MonoPalette.GrayMuted
 CS.CanvasSize = UDim2.new(0, 0, 0, 0)
 CS.AutomaticCanvasSize = Enum.AutomaticSize.Y
 CS.Visible = false
-CS.ZIndex = 62
+CS.ZIndex = 66
 CS.Parent = Modal
 StyleRowFrame(CS, 10, 0.2, true)
 
@@ -946,7 +1558,7 @@ local MBF = Instance.new("Frame")
 MBF.Size = UDim2.new(1, -28, 0, 34)
 MBF.Position = UDim2.new(0, 14, 1, -42)
 MBF.BackgroundTransparency = 1
-MBF.ZIndex = 62
+MBF.ZIndex = 66
 MBF.Parent = Modal
 
 local CopyScriptBtn = Instance.new("TextButton")
@@ -957,9 +1569,17 @@ CopyScriptBtn.TextColor3 = MonoPalette.WhiteSoft
 CopyScriptBtn.TextSize = 11
 CopyScriptBtn.Font = Enum.Font.GothamBold
 CopyScriptBtn.BorderSizePixel = 0
-CopyScriptBtn.ZIndex = 63
+CopyScriptBtn.ZIndex = 67
 CopyScriptBtn.Parent = MBF
 Instance.new("UICorner", CopyScriptBtn).CornerRadius = UDim.new(0, 8)
+ApplyButtonFade(CopyScriptBtn, {
+	textSize = 11,
+	idleBg = MonoPalette.BtnBg,
+	hoverBg = MonoPalette.BtnHover,
+	pressBg = MonoPalette.BtnPress,
+	pressBgTransparency = 0.22,
+	sound = "Accent",
+})
 
 local CopyUrlBtn = Instance.new("TextButton")
 CopyUrlBtn.Size = UDim2.new(0.485, 0, 1, 0)
@@ -970,9 +1590,17 @@ CopyUrlBtn.TextColor3 = MonoPalette.KnobDark
 CopyUrlBtn.TextSize = 11
 CopyUrlBtn.Font = Enum.Font.GothamBold
 CopyUrlBtn.BorderSizePixel = 0
-CopyUrlBtn.ZIndex = 63
+CopyUrlBtn.ZIndex = 67
 CopyUrlBtn.Parent = MBF
 Instance.new("UICorner", CopyUrlBtn).CornerRadius = UDim.new(0, 8)
+ApplyButtonFade(CopyUrlBtn, {
+	textSize = 11,
+	idleBg = MonoPalette.WhiteSoft,
+	hoverBg = MonoPalette.WhiteBright,
+	pressBg = MonoPalette.GrayMuted,
+	pressBgTransparency = 0.2,
+	sound = "Accent",
+})
 
 CopyScriptBtn.MouseButton1Click:Connect(function()
 	CopyToClipboard(currentScriptForView)
@@ -989,9 +1617,10 @@ CopyUrlBtn.MouseButton1Click:Connect(function()
 end)
 
 local function SwitchModalTab(tabName)
-	DescTabBtn.TextColor3 = (tabName == "Desc") and MonoPalette.WhiteBright or MonoPalette.GrayMuted
-	CodeTabBtn.TextColor3 = (tabName == "Code") and MonoPalette.CodeText or MonoPalette.GrayMuted
-	CommentsTabBtn.TextColor3 = (tabName == "Comments") and MonoPalette.WhiteBright or MonoPalette.GrayMuted
+	activeModalTab = tabName
+	for _, fn in pairs(ModalTabRefreshers) do
+		if fn then fn() end
+	end
 	DS.Visible = (tabName == "Desc")
 	SS.Visible = (tabName == "Code")
 	CS.Visible = (tabName == "Comments")
@@ -1302,7 +1931,6 @@ local function CreateCard(data, index, tabName)
 	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
 	AddImmortalStroke(card, 1, 0.2, 45, false)
 
-	-- Clean Image Container: no dark backing/border behind the image itself
 	local ia = Instance.new("Frame")
 	ia.Size = UDim2.new(1, -8, 0, 82)
 	ia.Position = UDim2.fromOffset(4, 4)
@@ -1424,6 +2052,14 @@ local function CreateCard(data, index, tabName)
 	vb.BorderSizePixel = 0
 	vb.Parent = card
 	Instance.new("UICorner", vb).CornerRadius = UDim.new(0, 6)
+	ApplyButtonFade(vb, {
+		textSize = 10,
+		idleBg = MonoPalette.BtnBg,
+		hoverBg = MonoPalette.BtnHover,
+		pressBg = MonoPalette.BtnPress,
+		pressBgTransparency = 0.22,
+		sound = "Press",
+	})
 
 	local rb = Instance.new("TextButton")
 	rb.Size = UDim2.new(0.47, -2, 0, 24)
@@ -1436,6 +2072,14 @@ local function CreateCard(data, index, tabName)
 	rb.BorderSizePixel = 0
 	rb.Parent = card
 	Instance.new("UICorner", rb).CornerRadius = UDim.new(0, 6)
+	ApplyButtonFade(rb, {
+		textSize = 10,
+		idleBg = MonoPalette.WhiteSoft,
+		hoverBg = MonoPalette.WhiteBright,
+		pressBg = MonoPalette.GrayMuted,
+		pressBgTransparency = 0.2,
+		sound = "Accent",
+	})
 
 	vb.MouseButton1Click:Connect(function()
 		currentScriptForView = data.script or "-- No script provided"
@@ -1444,7 +2088,7 @@ local function CreateCard(data, index, tabName)
 		SC.Text = currentScriptForView
 		CommentsTabBtn.Text = "COMMENTS (...)"
 		SwitchModalTab("Desc")
-		ModalOverlay.Visible = true
+		OpenViewerRightSide()
 		if data.slug then FetchScriptDetails(data.slug) end
 		if data._id then FetchAndRenderComments(data._id) end
 	end)
@@ -1563,32 +2207,30 @@ local function SwitchToThisGame()
 	end
 end
 
--- Header & Rollup / Floating Toggle Bindings
-local collapsed = false
-MinBtn.MouseButton1Click:Connect(function()
-	collapsed = not collapsed
-	MinBtn.Text = collapsed and "+" or "−"
-	Body.Visible = not collapsed
-	TweenService:Create(MainFrame, TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-		Size = UDim2.fromOffset(EXPANDED_W, collapsed and COLLAPSED_H or EXPANDED_H),
-	}):Play()
-end)
-
+-- Header & Top-Left Toggle Bindings
 CloseBtn.MouseButton1Click:Connect(function()
-	ConfirmOverlay.Visible = true
+	ShowUnloadConfirm()
 end)
 
 local toggleClickStart
 ToggleBtn.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		toggleClickStart = input.Position
+		PlayUISound("Press")
+		PlayTween(ToggleBtn, AnimInfo.Press, { BackgroundTransparency = 0.2 })
 	end
 end)
 ToggleBtn.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		PlayTween(ToggleBtn, AnimInfo.Release, { BackgroundTransparency = 0 })
 		if toggleClickStart and (input.Position - toggleClickStart).Magnitude < 10 then
-			MainFrame.Visible = true
-			ToggleBtn.Visible = false
+			local nextVisible = not MainFrame.Visible
+			MainFrame.Visible = nextVisible
+			if nextVisible then
+				SyncViewerToMain(false)
+			elseif Modal.Visible then
+				CloseViewer()
+			end
 		end
 	end
 end)
@@ -1600,7 +2242,7 @@ Dragify(ToggleBtn, ToggleBtn)
 task.spawn(function()
 	while ScreenGui.Parent and shared._ImmortalScriptBloxRunning do
 		task.wait(0.25)
-		if not MainFrame.Visible or collapsed or ModalOverlay.Visible or ConfirmOverlay.Visible or ExecConfirmOverlay.Visible then
+		if not MainFrame.Visible or ConfirmOverlay.Visible or ExecConfirmOverlay.Visible then
 			continue
 		end
 		local activeContainer = Containers[CurrentTab]
