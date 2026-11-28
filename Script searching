@@ -1,0 +1,1651 @@
+if shared._ImmortalScriptBloxRunning then
+	shared._ImmortalScriptBloxRunning = false
+	task.wait(0.2)
+end
+if shared._ImmortalScriptBloxGui then
+	pcall(function() shared._ImmortalScriptBloxGui:Destroy() end)
+	shared._ImmortalScriptBloxGui = nil
+end
+shared._ImmortalScriptBloxRunning = true
+
+cloneref = cloneref or function(x) return x end
+repeat task.wait() until game:IsLoaded()
+
+local Players = cloneref(game:GetService("Players"))
+local TweenService = cloneref(game:GetService("TweenService"))
+local HttpService = cloneref(game:GetService("HttpService"))
+local UserInputService = cloneref(game:GetService("UserInputService"))
+local MarketplaceService = cloneref(game:GetService("MarketplaceService"))
+local CoreGui = cloneref(game:GetService("CoreGui"))
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- FREE UP MOBILE STORAGE: Clean up old folders from previous versions
+pcall(function()
+	if isfolder and delfolder then
+		if isfolder(".ScriptBlox_Thumbnails") then delfolder(".ScriptBlox_Thumbnails") end
+		if isfolder("ScriptBlox_Thumbnails") then delfolder("ScriptBlox_Thumbnails") end
+	end
+end)
+
+if PlayerGui:FindFirstChild("ScriptBloxUI") then
+	PlayerGui.ScriptBloxUI:Destroy()
+end
+
+-- ================= IMMORTAL MONOCHROME PALETTE =================
+local MonoPalette = {
+	MainBgStart = Color3.fromRGB(8, 8, 8),
+	MainBgMid = Color3.fromRGB(14, 14, 14),
+	MainBgEnd = Color3.fromRGB(4, 4, 4),
+
+	BorderStart = Color3.fromRGB(255, 255, 255),
+	BorderMid = Color3.fromRGB(110, 110, 110),
+	BorderEnd = Color3.fromRGB(220, 220, 220),
+
+	GridBg = Color3.fromRGB(7, 7, 7),
+	RowStart = Color3.fromRGB(9, 9, 9),
+	RowEnd = Color3.fromRGB(14, 14, 14),
+	RowStroke = Color3.fromRGB(0, 0, 0),
+
+	TitleStart = Color3.fromRGB(255, 255, 255),
+	TitleMid = Color3.fromRGB(210, 210, 210),
+	TitleEnd = Color3.fromRGB(150, 150, 150),
+
+	WhiteSoft = Color3.fromRGB(240, 240, 240),
+	WhiteBright = Color3.fromRGB(255, 255, 255),
+	GrayDeep = Color3.fromRGB(90, 90, 90),
+	GrayMuted = Color3.fromRGB(165, 165, 165),
+	OffTrackStart = Color3.fromRGB(24, 24, 24),
+	OffTrackEnd = Color3.fromRGB(48, 48, 48),
+	OffKnob = Color3.fromRGB(130, 130, 130),
+	OffDot = Color3.fromRGB(75, 75, 75),
+	BtnBg = Color3.fromRGB(16, 16, 16),
+	KnobDark = Color3.fromRGB(10, 10, 10),
+	PureBlack = Color3.fromRGB(0, 0, 0),
+
+	CodeBg = Color3.fromRGB(12, 12, 15),
+	CodeText = Color3.fromRGB(165, 218, 255),
+}
+
+local function AddGradient(parent, colorSequence, rotation)
+	local grad = Instance.new("UIGradient")
+	grad.Color = colorSequence
+	grad.Rotation = rotation or 0
+	grad.Parent = parent
+	return grad
+end
+
+local function AddImmortalStroke(parent, thickness, transparency, rotation, isMain)
+	local st = Instance.new("UIStroke")
+	st.Color = isMain and Color3.fromRGB(255, 255, 255) or MonoPalette.PureBlack
+	st.Thickness = thickness or 1
+	st.Transparency = transparency or (isMain and 0.22 or 0.2)
+	st.Parent = parent
+
+	if isMain then
+		AddGradient(st, ColorSequence.new({
+			ColorSequenceKeypoint.new(0, MonoPalette.BorderStart),
+			ColorSequenceKeypoint.new(0.5, MonoPalette.BorderMid),
+			ColorSequenceKeypoint.new(1, MonoPalette.BorderEnd),
+		}), rotation or 45)
+	else
+		AddGradient(st, ColorSequence.new({
+			ColorSequenceKeypoint.new(0, MonoPalette.PureBlack),
+			ColorSequenceKeypoint.new(0.5, MonoPalette.PureBlack),
+			ColorSequenceKeypoint.new(1, MonoPalette.PureBlack),
+		}), rotation or 45)
+	end
+	return st
+end
+
+local function StyleRowFrame(inst, cornerRadius, strokeTrans, noStroke)
+	Instance.new("UICorner", inst).CornerRadius = UDim.new(0, cornerRadius or 10)
+	AddGradient(inst, ColorSequence.new({
+		ColorSequenceKeypoint.new(0, MonoPalette.RowStart),
+		ColorSequenceKeypoint.new(1, MonoPalette.RowEnd),
+	}), 90)
+	if not noStroke then
+		return AddImmortalStroke(inst, 1, strokeTrans or 0.2, 45, false)
+	end
+end
+
+-- ================= STATE & DATA =================
+local TabData = {
+	Free = { page = 1, hasMore = true, isLoading = false, totalLoaded = 0, totalApi = 0, query = nil, seen = {} },
+	ThisGame = { page = 1, hasMore = true, isLoading = false, totalLoaded = 0, totalApi = 0, query = nil, seen = {} },
+	Search = { page = 1, hasMore = true, isLoading = false, totalLoaded = 0, totalApi = 0, query = nil, seen = {} },
+}
+
+local CurrentTab = "Free"
+local maxPerPage = 50
+local CurrentGameId = game.PlaceId
+local CurrentGameName = "Unknown Game"
+local currentScriptForView = ""
+local currentUrlForView = ""
+local isUIDraggable = true
+
+local function SplitString(str, delim)
+	local result = {}
+	for match in (str .. delim):gmatch("(.-)" .. delim) do
+		table.insert(result, match)
+	end
+	return result
+end
+
+local function FormatNumber(num)
+	if not num or num == 0 then return "0" end
+	if num >= 1000000 then
+		return string.format("%.1fM", num / 1000000):gsub("%.0M", "M")
+	elseif num >= 1000 then
+		return string.format("%.1fK", num / 1000):gsub("%.0K", "K")
+	end
+	return tostring(num)
+end
+
+local function FormatTimeAgo(dateString)
+	if not dateString then return "?" end
+	local ok, result = pcall(function()
+		local y, mo, d, h, mi, s = dateString:match("(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
+		if not y then return "?" end
+		local t = os.time({
+			year = tonumber(y),
+			month = tonumber(mo),
+			day = tonumber(d),
+			hour = tonumber(h),
+			min = tonumber(mi),
+			sec = tonumber(s),
+		})
+		local diff = os.time() - t
+		if diff < 60 then return "now"
+		elseif diff < 3600 then return math.floor(diff / 60) .. "m"
+		elseif diff < 86400 then return math.floor(diff / 3600) .. "h"
+		elseif diff < 604800 then return math.floor(diff / 86400) .. "d"
+		else return math.floor(diff / 604800) .. "w" end
+	end)
+	return ok and result or "?"
+end
+
+local function GetScriptUrl(data)
+	if data.slug and data.slug ~= "" then
+		return "https://scriptblox.com/script/" .. data.slug
+	elseif data._id and data._id ~= "" then
+		return "https://scriptblox.com/script/" .. data._id
+	end
+	return "https://scriptblox.com/"
+end
+
+local function GetCurrentGameInfo()
+	local gameId = game.PlaceId
+	local gameName = "Unknown Game"
+	pcall(function()
+		local info = MarketplaceService:GetProductInfo(gameId)
+		if info and info.Name then
+			gameName = info.Name
+		end
+	end)
+	return gameId, gameName
+end
+
+local function HttpRequest(url)
+	local ok, res = pcall(function()
+		local req = syn and syn.request or http_request or request or (http and http.request)
+		if req then
+			local r = req({ Url = url, Method = "GET" })
+			if r and (r.Body or r.body) then
+				return HttpService:JSONDecode(r.Body or r.body)
+			end
+		end
+	end)
+	return ok and res or nil
+end
+
+-- ================= GHOST IMAGE LOADER (0 MB STORAGE USED) =================
+local MemoryCache = {}
+local function GetTempImageAsset(url)
+	if not url or url == "" then return nil end
+	if MemoryCache[url] then return MemoryCache[url] end
+
+	local requestFunc = syn and syn.request or http_request or request or (http and http.request)
+	local gca = getcustomasset or getsynasset
+	if not requestFunc or not writefile or not gca or not delfile then return nil end
+
+	local success, result = pcall(function()
+		local res = requestFunc({ Url = url, Method = "GET" })
+		if res and (res.StatusCode == 200 or res.Success) then
+			local tempFileName = "sb_ghost_" .. tostring(tick()):gsub("%.", "") .. math.random(1000, 9999) .. ".png"
+			writefile(tempFileName, res.Body or res.body)
+			local assetId = gca(tempFileName)
+			pcall(function() delfile(tempFileName) end)
+			if assetId then
+				MemoryCache[url] = assetId
+			end
+			return assetId
+		end
+	end)
+	return success and result or nil
+end
+
+local function CopyToClipboard(text)
+	pcall(function()
+		if setclipboard then
+			setclipboard(text)
+		elseif toclipboard then
+			toclipboard(text)
+		elseif Clipboard and Clipboard.set then
+			Clipboard.set(text)
+		end
+	end)
+end
+
+-- ================= BUILD IMMORTAL GUI =================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ScriptBloxUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.DisplayOrder = 5
+shared._ImmortalScriptBloxGui = ScreenGui
+
+local parentOk = pcall(function()
+	ScreenGui.Parent = (gethui and gethui()) or CoreGui
+end)
+if not parentOk or not ScreenGui.Parent then
+	ScreenGui.Parent = PlayerGui
+end
+
+local EXPANDED_W, EXPANDED_H = 580, 460
+local COLLAPSED_H = 46
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "Main"
+MainFrame.Size = UDim2.fromOffset(EXPANDED_W, EXPANDED_H)
+MainFrame.Position = UDim2.new(0.5, -EXPANDED_W / 2, 0.5, -EXPANDED_H / 2)
+MainFrame.BackgroundColor3 = MonoPalette.WhiteBright
+MainFrame.BorderSizePixel = 0
+MainFrame.ClipsDescendants = true
+MainFrame.Active = true
+MainFrame.Parent = ScreenGui
+
+AddGradient(MainFrame, ColorSequence.new({
+	ColorSequenceKeypoint.new(0, MonoPalette.MainBgStart),
+	ColorSequenceKeypoint.new(0.5, MonoPalette.MainBgMid),
+	ColorSequenceKeypoint.new(1, MonoPalette.MainBgEnd),
+}), 135)
+
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 14)
+
+-- Floating Restore Button (Immortal Style)
+local ToggleBtn = Instance.new("TextButton")
+ToggleBtn.Name = "Toggle"
+ToggleBtn.Size = UDim2.fromOffset(60, 60)
+ToggleBtn.Position = UDim2.new(1, -80, 0.5, -30)
+ToggleBtn.BackgroundColor3 = MonoPalette.WhiteBright
+ToggleBtn.Text = ""
+ToggleBtn.Visible = false
+ToggleBtn.ZIndex = 100
+ToggleBtn.Active = true
+ToggleBtn.Parent = ScreenGui
+
+AddGradient(ToggleBtn, ColorSequence.new({
+	ColorSequenceKeypoint.new(0, MonoPalette.RowStart),
+	ColorSequenceKeypoint.new(1, MonoPalette.RowEnd),
+}), 135)
+Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(1, 0)
+AddImmortalStroke(ToggleBtn, 1.2, 0.22, 45, true)
+
+local ToggleIcon = Instance.new("ImageLabel")
+ToggleIcon.Size = UDim2.fromOffset(32, 32)
+ToggleIcon.Position = UDim2.new(0.5, -16, 0.5, -16)
+ToggleIcon.BackgroundTransparency = 1
+ToggleIcon.Image = "rbxassetid://93664761702799"
+ToggleIcon.ScaleType = Enum.ScaleType.Fit
+ToggleIcon.ZIndex = 101
+ToggleIcon.Parent = ToggleBtn
+Instance.new("UICorner", ToggleIcon).CornerRadius = UDim.new(0, 8)
+
+local function Dragify(frame, dragHandle)
+	dragHandle = dragHandle or frame
+	local dragging = false
+	local dragInput, dragStart, startPos
+
+	dragHandle.InputBegan:Connect(function(input)
+		if frame == MainFrame and not isUIDraggable then return end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragInput = input
+			dragStart = input.Position
+			startPos = frame.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	dragHandle.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			local delta = input.Position - dragStart
+			frame.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
+
+-- Header
+local Header = Instance.new("Frame")
+Header.Name = "Header"
+Header.Size = UDim2.new(1, 0, 0, COLLAPSED_H)
+Header.BackgroundTransparency = 1
+Header.Active = true
+Header.Parent = MainFrame
+
+local LogoIcon = Instance.new("ImageLabel")
+LogoIcon.Size = UDim2.fromOffset(24, 24)
+LogoIcon.Position = UDim2.fromOffset(14, 11)
+LogoIcon.BackgroundTransparency = 1
+LogoIcon.Image = "rbxassetid://107645963950722"
+LogoIcon.ScaleType = Enum.ScaleType.Fit
+LogoIcon.Parent = Header
+Instance.new("UICorner", LogoIcon).CornerRadius = UDim.new(0, 8)
+
+local Logo = Instance.new("TextLabel")
+Logo.Size = UDim2.fromOffset(110, COLLAPSED_H)
+Logo.Position = UDim2.fromOffset(44, 0)
+Logo.BackgroundTransparency = 1
+Logo.Text = "Shitaro"
+Logo.TextColor3 = MonoPalette.WhiteBright
+Logo.TextSize = 14
+Logo.Font = Enum.Font.GothamBold
+Logo.TextXAlignment = Enum.TextXAlignment.Left
+Logo.Parent = Header
+
+AddGradient(Logo, ColorSequence.new({
+	ColorSequenceKeypoint.new(0, MonoPalette.TitleStart),
+	ColorSequenceKeypoint.new(0.6, MonoPalette.TitleMid),
+	ColorSequenceKeypoint.new(1, MonoPalette.TitleEnd),
+}), 0)
+
+-- Search Bar
+local SearchFrame = Instance.new("Frame")
+SearchFrame.Size = UDim2.fromOffset(216, 30)
+SearchFrame.Position = UDim2.fromOffset(156, 8)
+SearchFrame.BackgroundColor3 = MonoPalette.WhiteBright
+SearchFrame.BorderSizePixel = 0
+SearchFrame.Parent = Header
+StyleRowFrame(SearchFrame, 8, 0.2)
+
+local SearchBox = Instance.new("TextBox")
+SearchBox.Size = UDim2.new(1, -38, 1, 0)
+SearchBox.Position = UDim2.fromOffset(8, 0)
+SearchBox.BackgroundTransparency = 1
+SearchBox.PlaceholderText = "Search scripts..."
+SearchBox.PlaceholderColor3 = MonoPalette.GrayMuted
+SearchBox.TextColor3 = MonoPalette.WhiteSoft
+SearchBox.TextSize = 12
+SearchBox.Font = Enum.Font.GothamMedium
+SearchBox.TextXAlignment = Enum.TextXAlignment.Left
+SearchBox.ClearTextOnFocus = false
+SearchBox.Text = ""
+SearchBox.Parent = SearchFrame
+
+local SearchBtn = Instance.new("TextButton")
+SearchBtn.Size = UDim2.fromOffset(26, 22)
+SearchBtn.Position = UDim2.new(1, -28, 0.5, -11)
+SearchBtn.BackgroundColor3 = MonoPalette.WhiteSoft
+SearchBtn.Text = "→"
+SearchBtn.TextColor3 = MonoPalette.KnobDark
+SearchBtn.TextSize = 13
+SearchBtn.Font = Enum.Font.GothamBold
+SearchBtn.BorderSizePixel = 0
+SearchBtn.Parent = SearchFrame
+Instance.new("UICorner", SearchBtn).CornerRadius = UDim.new(0, 6)
+
+-- Header Action Buttons (Rollup/Minimize, Close)
+local function MakeHeaderBtn(name, txt, offsetX)
+	local btn = Instance.new("TextButton")
+	btn.Name = name
+	btn.Size = UDim2.fromOffset(26, 26)
+	btn.Position = UDim2.new(1, offsetX, 0.5, -13)
+	btn.BackgroundColor3 = MonoPalette.BtnBg
+	btn.Text = txt
+	btn.TextColor3 = MonoPalette.WhiteSoft
+	btn.TextSize = 14
+	btn.Font = Enum.Font.GothamBold
+	btn.BorderSizePixel = 0
+	btn.Parent = Header
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+
+	btn.MouseEnter:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.15), {
+			BackgroundColor3 = MonoPalette.WhiteSoft,
+			TextColor3 = MonoPalette.KnobDark,
+		}):Play()
+	end)
+	btn.MouseLeave:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.15), {
+			BackgroundColor3 = MonoPalette.BtnBg,
+			TextColor3 = MonoPalette.WhiteSoft,
+		}):Play()
+	end)
+	return btn
+end
+
+local MinBtn = MakeHeaderBtn("MinBtn", "−", -68)
+local CloseBtn = MakeHeaderBtn("CloseBtn", "×", -38)
+
+-- Body Container (for Rollup / Collapse animation)
+local Body = Instance.new("Frame")
+Body.Name = "Body"
+Body.Size = UDim2.new(1, 0, 1, -COLLAPSED_H)
+Body.Position = UDim2.fromOffset(0, COLLAPSED_H)
+Body.BackgroundTransparency = 1
+Body.Parent = MainFrame
+
+-- Top Divider (Immortal Gradient Line)
+local TopDivider = Instance.new("Frame")
+TopDivider.Size = UDim2.new(1, -28, 0, 1)
+TopDivider.Position = UDim2.fromOffset(14, 0)
+TopDivider.BackgroundColor3 = MonoPalette.WhiteBright
+TopDivider.BackgroundTransparency = 0.15
+TopDivider.BorderSizePixel = 0
+TopDivider.Parent = Body
+
+AddGradient(TopDivider, ColorSequence.new({
+	ColorSequenceKeypoint.new(0, MonoPalette.RowStart),
+	ColorSequenceKeypoint.new(0.5, MonoPalette.WhiteBright),
+	ColorSequenceKeypoint.new(1, MonoPalette.RowStart),
+}), 0)
+
+-- Tab Bar
+local TabBar = Instance.new("Frame")
+TabBar.Size = UDim2.new(1, -28, 0, 32)
+TabBar.Position = UDim2.fromOffset(14, 6)
+TabBar.BackgroundTransparency = 1
+TabBar.Parent = Body
+
+local TL = Instance.new("UIListLayout", TabBar)
+TL.FillDirection = Enum.FillDirection.Horizontal
+TL.Padding = UDim.new(0, 8)
+TL.VerticalAlignment = Enum.VerticalAlignment.Center
+
+local function MakeTab(txt, activeDefault)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.fromOffset(#txt * 7 + 26, 26)
+	b.BackgroundColor3 = activeDefault and MonoPalette.WhiteSoft or MonoPalette.BtnBg
+	b.Text = txt
+	b.TextColor3 = activeDefault and MonoPalette.KnobDark or MonoPalette.WhiteSoft
+	b.TextSize = 11
+	b.Font = Enum.Font.GothamBold
+	b.BorderSizePixel = 0
+	b.Parent = TabBar
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+	return b
+end
+
+local FreeTab = MakeTab("ALL", true)
+local ThisGameTab = MakeTab("THIS GAME", false)
+
+local StatusLabel = Instance.new("TextLabel")
+StatusLabel.Size = UDim2.new(1, -200, 1, 0)
+StatusLabel.BackgroundTransparency = 1
+StatusLabel.Text = ""
+StatusLabel.TextColor3 = MonoPalette.GrayMuted
+StatusLabel.TextSize = 11
+StatusLabel.Font = Enum.Font.GothamMedium
+StatusLabel.TextXAlignment = Enum.TextXAlignment.Right
+StatusLabel.Visible = false
+StatusLabel.Parent = TabBar
+
+local function SetActiveTabStyle(tabName)
+	local tabs = {
+		Free = FreeTab,
+		ThisGame = ThisGameTab,
+	}
+	for name, btn in pairs(tabs) do
+		local active = (name == tabName)
+		btn.BackgroundColor3 = active and MonoPalette.WhiteSoft or MonoPalette.BtnBg
+		btn.TextColor3 = active and MonoPalette.KnobDark or MonoPalette.WhiteSoft
+	end
+end
+
+-- Game Info Strip (Game Name on LEFT, COPY ID & COPY NAME on RIGHT)
+local GameInfoBar = Instance.new("Frame")
+GameInfoBar.Size = UDim2.new(1, -28, 0, 26)
+GameInfoBar.Position = UDim2.fromOffset(14, 42)
+GameInfoBar.BackgroundColor3 = MonoPalette.WhiteBright
+GameInfoBar.BorderSizePixel = 0
+GameInfoBar.Parent = Body
+StyleRowFrame(GameInfoBar, 8, 0.2)
+
+local GameInfoLabel = Instance.new("TextLabel")
+GameInfoLabel.Size = UDim2.new(1, -20, 1, 0)
+GameInfoLabel.Position = UDim2.fromOffset(10, 0)
+GameInfoLabel.BackgroundTransparency = 1
+GameInfoLabel.Text = "LOADING GAME..."
+GameInfoLabel.TextColor3 = MonoPalette.TitleStart
+GameInfoLabel.TextSize = 11
+GameInfoLabel.Font = Enum.Font.GothamBold
+GameInfoLabel.TextXAlignment = Enum.TextXAlignment.Left
+GameInfoLabel.TextTruncate = Enum.TextTruncate.AtEnd
+GameInfoLabel.Parent = GameInfoBar
+
+local CopyIdBtn = Instance.new("TextButton")
+CopyIdBtn.Size = UDim2.fromOffset(58, 18)
+CopyIdBtn.Position = UDim2.new(1, -134, 0.5, -9)
+CopyIdBtn.BackgroundColor3 = MonoPalette.BtnBg
+CopyIdBtn.Text = "COPY ID"
+CopyIdBtn.TextColor3 = MonoPalette.WhiteSoft
+CopyIdBtn.TextSize = 10
+CopyIdBtn.Font = Enum.Font.GothamBold
+CopyIdBtn.BorderSizePixel = 0
+CopyIdBtn.Visible = false
+CopyIdBtn.Parent = GameInfoBar
+Instance.new("UICorner", CopyIdBtn).CornerRadius = UDim.new(0, 5)
+
+local CopyNameBtn = Instance.new("TextButton")
+CopyNameBtn.Size = UDim2.fromOffset(66, 18)
+CopyNameBtn.Position = UDim2.new(1, -72, 0.5, -9)
+CopyNameBtn.BackgroundColor3 = MonoPalette.WhiteSoft
+CopyNameBtn.Text = "COPY NAME"
+CopyNameBtn.TextColor3 = MonoPalette.KnobDark
+CopyNameBtn.TextSize = 10
+CopyNameBtn.Font = Enum.Font.GothamBold
+CopyNameBtn.BorderSizePixel = 0
+CopyNameBtn.Visible = false
+CopyNameBtn.Parent = GameInfoBar
+Instance.new("UICorner", CopyNameBtn).CornerRadius = UDim.new(0, 5)
+
+task.spawn(function()
+	CurrentGameId, CurrentGameName = GetCurrentGameInfo()
+end)
+
+CopyIdBtn.MouseButton1Click:Connect(function()
+	CopyToClipboard(tostring(CurrentGameId))
+	CopyIdBtn.Text = "COPIED"
+	task.delay(1, function() CopyIdBtn.Text = "COPY ID" end)
+end)
+
+CopyNameBtn.MouseButton1Click:Connect(function()
+	CopyToClipboard(CurrentGameName)
+	CopyNameBtn.Text = "COPIED"
+	task.delay(1, function() CopyNameBtn.Text = "COPY NAME" end)
+end)
+
+local function SetCopyVisible(v)
+	CopyIdBtn.Visible = v
+	CopyNameBtn.Visible = v
+	if v then
+		GameInfoLabel.Position = UDim2.fromOffset(10, 0)
+		GameInfoLabel.Size = UDim2.new(1, -152, 1, 0)
+	else
+		GameInfoLabel.Position = UDim2.fromOffset(10, 0)
+		GameInfoLabel.Size = UDim2.new(1, -20, 1, 0)
+	end
+end
+
+-- Script Containers (Dark Grey Grid Background - 3 Columns Per Row)
+local Containers = {}
+for _, tab in ipairs({ "Free", "ThisGame", "Search" }) do
+	local sf = Instance.new("ScrollingFrame")
+	sf.Name = "Container_" .. tab
+	sf.Size = UDim2.new(1, -28, 1, -76)
+	sf.Position = UDim2.fromOffset(14, 74)
+	sf.BackgroundColor3 = MonoPalette.GridBg
+	sf.BackgroundTransparency = 0
+	sf.BorderSizePixel = 0
+	sf.ScrollBarThickness = 4
+	sf.ScrollBarImageColor3 = MonoPalette.GrayDeep
+	sf.CanvasSize = UDim2.new(0, 0, 0, 0)
+	sf.Parent = Body
+	sf.Visible = false
+	Instance.new("UICorner", sf).CornerRadius = UDim.new(0, 10)
+	AddImmortalStroke(sf, 1, 0.35, 45, false)
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 8)
+	pad.PaddingBottom = UDim.new(0, 10)
+	pad.PaddingLeft = UDim.new(0, 8)
+	pad.PaddingRight = UDim.new(0, 8)
+	pad.Parent = sf
+
+	local grid = Instance.new("UIGridLayout")
+	grid.CellSize = UDim2.fromOffset(162, 180)
+	grid.CellPadding = UDim2.fromOffset(8, 10)
+	grid.FillDirection = Enum.FillDirection.Horizontal
+	grid.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	grid.VerticalAlignment = Enum.VerticalAlignment.Top
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.Parent = sf
+
+	grid:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		sf.CanvasSize = UDim2.fromOffset(0, grid.AbsoluteContentSize.Y + 18)
+	end)
+
+	Containers[tab] = sf
+end
+
+-- Loading Overlay
+local LoadingFrame = Instance.new("Frame")
+LoadingFrame.Size = UDim2.new(1, 0, 1, 0)
+LoadingFrame.BackgroundColor3 = MonoPalette.PureBlack
+LoadingFrame.BackgroundTransparency = 0.55
+LoadingFrame.BorderSizePixel = 0
+LoadingFrame.Visible = false
+LoadingFrame.ZIndex = 50
+LoadingFrame.Parent = MainFrame
+Instance.new("UICorner", LoadingFrame).CornerRadius = UDim.new(0, 14)
+
+local LoadingText = Instance.new("TextLabel")
+LoadingText.Size = UDim2.new(1, 0, 1, 0)
+LoadingText.BackgroundTransparency = 1
+LoadingText.Text = "LOADING SCRIPTS..."
+LoadingText.TextColor3 = MonoPalette.WhiteBright
+LoadingText.TextSize = 15
+LoadingText.Font = Enum.Font.GothamBold
+LoadingText.ZIndex = 51
+LoadingText.Parent = LoadingFrame
+
+-- ================= CONFIRM OVERLAYS =================
+local function CreateConfirmDialog(zBase, titleText, confirmBtnText, onConfirm)
+	local overlay = Instance.new("Frame")
+	overlay.Size = UDim2.new(1, 0, 1, 0)
+	overlay.BackgroundColor3 = MonoPalette.PureBlack
+	overlay.BackgroundTransparency = 0.55
+	overlay.BorderSizePixel = 0
+	overlay.Visible = false
+	overlay.ZIndex = zBase
+	overlay.Active = true
+	overlay.Parent = MainFrame
+	Instance.new("UICorner", overlay).CornerRadius = UDim.new(0, 14)
+
+	local box = Instance.new("Frame")
+	box.Size = UDim2.fromOffset(320, 144)
+	box.Position = UDim2.new(0.5, -160, 0.5, -72)
+	box.BackgroundColor3 = MonoPalette.WhiteBright
+	box.BorderSizePixel = 0
+	box.ZIndex = zBase + 1
+	box.Parent = overlay
+
+	AddGradient(box, ColorSequence.new({
+		ColorSequenceKeypoint.new(0, MonoPalette.MainBgStart),
+		ColorSequenceKeypoint.new(1, MonoPalette.MainBgEnd),
+	}), 135)
+	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 10)
+	AddImmortalStroke(box, 1.2, 0.22, 45, true)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -24, 0, 68)
+	lbl.Position = UDim2.fromOffset(12, 12)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = titleText
+	lbl.TextColor3 = MonoPalette.TitleStart
+	lbl.TextSize = 12
+	lbl.Font = Enum.Font.GothamMedium
+	lbl.TextWrapped = true
+	lbl.ZIndex = zBase + 2
+	lbl.Parent = box
+
+	local yesBtn = Instance.new("TextButton")
+	yesBtn.Size = UDim2.fromOffset(132, 32)
+	yesBtn.Position = UDim2.new(0.5, -140, 1, -46)
+	yesBtn.BackgroundColor3 = MonoPalette.WhiteSoft
+	yesBtn.Text = confirmBtnText
+	yesBtn.TextColor3 = MonoPalette.KnobDark
+	yesBtn.TextSize = 11
+	yesBtn.Font = Enum.Font.GothamBold
+	yesBtn.BorderSizePixel = 0
+	yesBtn.ZIndex = zBase + 2
+	yesBtn.Parent = box
+	Instance.new("UICorner", yesBtn).CornerRadius = UDim.new(0, 7)
+
+	local cancelBtn = Instance.new("TextButton")
+	cancelBtn.Size = UDim2.fromOffset(132, 32)
+	cancelBtn.Position = UDim2.new(0.5, 8, 1, -46)
+	cancelBtn.BackgroundColor3 = MonoPalette.BtnBg
+	cancelBtn.Text = "CANCEL"
+	cancelBtn.TextColor3 = MonoPalette.WhiteSoft
+	cancelBtn.TextSize = 11
+	cancelBtn.Font = Enum.Font.GothamBold
+	cancelBtn.BorderSizePixel = 0
+	cancelBtn.ZIndex = zBase + 2
+	cancelBtn.Parent = box
+	Instance.new("UICorner", cancelBtn).CornerRadius = UDim.new(0, 7)
+
+	cancelBtn.MouseButton1Click:Connect(function()
+		overlay.Visible = false
+	end)
+	yesBtn.MouseButton1Click:Connect(function()
+		overlay.Visible = false
+		onConfirm()
+	end)
+
+	return overlay, lbl
+end
+
+local ConfirmOverlay = CreateConfirmDialog(80, "Unload ScriptBlox UI?", "UNLOAD", function()
+	shared._ImmortalScriptBloxRunning = false
+	if ScreenGui then
+		pcall(function() ScreenGui:Destroy() end)
+	end
+	shared._ImmortalScriptBloxGui = nil
+end)
+
+local CurrentExecCallback = nil
+local ExecConfirmOverlay, ExecConfirmText = CreateConfirmDialog(90, "Execute this script?", "EXECUTE", function()
+	if CurrentExecCallback then
+		local cb = CurrentExecCallback
+		CurrentExecCallback = nil
+		cb(true)
+	end
+end)
+
+local function PromptExecute(scriptTitle, callback)
+	local limitedTitle = scriptTitle
+	if #limitedTitle > 42 then
+		limitedTitle = limitedTitle:sub(1, 39) .. "..."
+	end
+	ExecConfirmText.Text = 'Execute "' .. limitedTitle .. '"?'
+	CurrentExecCallback = callback
+	ExecConfirmOverlay.Visible = true
+end
+
+-- ================= SCRIPT VIEWER MODAL =================
+local ModalOverlay = Instance.new("Frame")
+ModalOverlay.Size = UDim2.new(1, 0, 1, 0)
+ModalOverlay.BackgroundColor3 = MonoPalette.PureBlack
+ModalOverlay.BackgroundTransparency = 0.55
+ModalOverlay.BorderSizePixel = 0
+ModalOverlay.Visible = false
+ModalOverlay.ZIndex = 60
+ModalOverlay.Active = true
+ModalOverlay.Parent = MainFrame
+Instance.new("UICorner", ModalOverlay).CornerRadius = UDim.new(0, 14)
+
+local Modal = Instance.new("Frame")
+Modal.Size = UDim2.fromOffset(540, 420)
+Modal.Position = UDim2.new(0.5, -270, 0.5, -210)
+Modal.BackgroundColor3 = MonoPalette.WhiteBright
+Modal.BorderSizePixel = 0
+Modal.ZIndex = 61
+Modal.Parent = ModalOverlay
+
+AddGradient(Modal, ColorSequence.new({
+	ColorSequenceKeypoint.new(0, MonoPalette.MainBgStart),
+	ColorSequenceKeypoint.new(0.5, MonoPalette.MainBgMid),
+	ColorSequenceKeypoint.new(1, MonoPalette.MainBgEnd),
+}), 135)
+Instance.new("UICorner", Modal).CornerRadius = UDim.new(0, 12)
+
+local MH = Instance.new("Frame")
+MH.Size = UDim2.new(1, 0, 0, 38)
+MH.BackgroundTransparency = 1
+MH.ZIndex = 62
+MH.Parent = Modal
+
+local MT = Instance.new("TextLabel")
+MT.Size = UDim2.new(1, -50, 1, 0)
+MT.Position = UDim2.fromOffset(14, 0)
+MT.BackgroundTransparency = 1
+MT.Text = "SCRIPT VIEWER"
+MT.TextColor3 = MonoPalette.TitleStart
+MT.TextSize = 13
+MT.Font = Enum.Font.GothamBold
+MT.TextXAlignment = Enum.TextXAlignment.Left
+MT.TextTruncate = Enum.TextTruncate.AtEnd
+MT.ZIndex = 62
+MT.Parent = MH
+
+local MC = Instance.new("TextButton")
+MC.Size = UDim2.fromOffset(26, 26)
+MC.Position = UDim2.new(1, -36, 0.5, -13)
+MC.BackgroundColor3 = MonoPalette.BtnBg
+MC.Text = "×"
+MC.TextColor3 = MonoPalette.WhiteSoft
+MC.TextSize = 15
+MC.Font = Enum.Font.GothamBold
+MC.BorderSizePixel = 0
+MC.ZIndex = 63
+MC.Parent = MH
+Instance.new("UICorner", MC).CornerRadius = UDim.new(0, 7)
+MC.MouseButton1Click:Connect(function()
+	ModalOverlay.Visible = false
+end)
+
+local ModalTabBar = Instance.new("Frame")
+ModalTabBar.Size = UDim2.new(1, -28, 0, 30)
+ModalTabBar.Position = UDim2.fromOffset(14, 40)
+ModalTabBar.BackgroundColor3 = MonoPalette.WhiteBright
+ModalTabBar.BorderSizePixel = 0
+ModalTabBar.ZIndex = 62
+ModalTabBar.Parent = Modal
+StyleRowFrame(ModalTabBar, 8, 0.2, true)
+
+local DescTabBtn = Instance.new("TextButton")
+DescTabBtn.Size = UDim2.new(0.33, 0, 1, 0)
+DescTabBtn.BackgroundTransparency = 1
+DescTabBtn.Text = "DESCRIPTION"
+DescTabBtn.TextColor3 = MonoPalette.WhiteBright
+DescTabBtn.Font = Enum.Font.GothamBold
+DescTabBtn.TextSize = 11
+DescTabBtn.ZIndex = 63
+DescTabBtn.Parent = ModalTabBar
+
+local CodeTabBtn = Instance.new("TextButton")
+CodeTabBtn.Size = UDim2.new(0.34, 0, 1, 0)
+CodeTabBtn.Position = UDim2.new(0.33, 0, 0, 0)
+CodeTabBtn.BackgroundTransparency = 1
+CodeTabBtn.Text = "RAW CODE"
+CodeTabBtn.TextColor3 = MonoPalette.GrayMuted
+CodeTabBtn.Font = Enum.Font.GothamBold
+CodeTabBtn.TextSize = 11
+CodeTabBtn.ZIndex = 63
+CodeTabBtn.Parent = ModalTabBar
+
+local CommentsTabBtn = Instance.new("TextButton")
+CommentsTabBtn.Size = UDim2.new(0.33, 0, 1, 0)
+CommentsTabBtn.Position = UDim2.new(0.67, 0, 0, 0)
+CommentsTabBtn.BackgroundTransparency = 1
+CommentsTabBtn.Text = "COMMENTS (...)"
+CommentsTabBtn.TextColor3 = MonoPalette.GrayMuted
+CommentsTabBtn.Font = Enum.Font.GothamBold
+CommentsTabBtn.TextSize = 11
+CommentsTabBtn.ZIndex = 63
+CommentsTabBtn.Parent = ModalTabBar
+
+local DS = Instance.new("ScrollingFrame")
+DS.Size = UDim2.new(1, -28, 1, -124)
+DS.Position = UDim2.fromOffset(14, 76)
+DS.BackgroundColor3 = MonoPalette.WhiteBright
+DS.BorderSizePixel = 0
+DS.ScrollBarThickness = 4
+DS.ScrollBarImageColor3 = MonoPalette.GrayMuted
+DS.Visible = true
+DS.ZIndex = 62
+DS.Parent = Modal
+StyleRowFrame(DS, 10, 0.2, true)
+
+local dsLayout = Instance.new("UIListLayout", DS)
+dsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+dsLayout.Padding = UDim.new(0, 4)
+local dsPad = Instance.new("UIPadding", DS)
+dsPad.PaddingTop = UDim.new(0, 8)
+dsPad.PaddingLeft = UDim.new(0, 10)
+dsPad.PaddingRight = UDim.new(0, 12)
+dsLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	DS.CanvasSize = UDim2.new(0, 0, 0, dsLayout.AbsoluteContentSize.Y + 20)
+end)
+
+local DescAuthor = Instance.new("TextLabel", DS)
+DescAuthor.Name = "DescAuthor"
+DescAuthor.Size = UDim2.new(1, 0, 0, 20)
+DescAuthor.BackgroundTransparency = 1
+DescAuthor.Text = "By: Loading..."
+DescAuthor.TextColor3 = MonoPalette.WhiteBright
+DescAuthor.TextSize = 12
+DescAuthor.Font = Enum.Font.GothamBold
+DescAuthor.TextXAlignment = Enum.TextXAlignment.Left
+
+local SS = Instance.new("ScrollingFrame")
+SS.Size = UDim2.new(1, -28, 1, -124)
+SS.Position = UDim2.fromOffset(14, 76)
+SS.BackgroundColor3 = MonoPalette.CodeBg
+SS.BorderSizePixel = 0
+SS.ScrollBarThickness = 4
+SS.ScrollBarImageColor3 = MonoPalette.GrayMuted
+SS.Visible = false
+SS.ZIndex = 62
+SS.Parent = Modal
+Instance.new("UICorner", SS).CornerRadius = UDim.new(0, 10)
+
+local ssLayout = Instance.new("UIListLayout", SS)
+ssLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	SS.CanvasSize = UDim2.new(0, 0, 0, ssLayout.AbsoluteContentSize.Y + 20)
+end)
+
+local SC = Instance.new("TextLabel")
+SC.Size = UDim2.new(1, -16, 0, 0)
+SC.Position = UDim2.fromOffset(10, 8)
+SC.BackgroundTransparency = 1
+SC.Text = ""
+SC.TextColor3 = MonoPalette.CodeText
+SC.TextSize = 12
+SC.Font = Enum.Font.Code
+SC.TextXAlignment = Enum.TextXAlignment.Left
+SC.TextYAlignment = Enum.TextYAlignment.Top
+SC.TextWrapped = true
+SC.AutomaticSize = Enum.AutomaticSize.Y
+SC.ZIndex = 62
+SC.Parent = SS
+
+local CS = Instance.new("ScrollingFrame")
+CS.Size = UDim2.new(1, -28, 1, -86)
+CS.Position = UDim2.fromOffset(14, 76)
+CS.BackgroundColor3 = MonoPalette.WhiteBright
+CS.BorderSizePixel = 0
+CS.ScrollBarThickness = 4
+CS.ScrollBarImageColor3 = MonoPalette.GrayMuted
+CS.CanvasSize = UDim2.new(0, 0, 0, 0)
+CS.AutomaticCanvasSize = Enum.AutomaticSize.Y
+CS.Visible = false
+CS.ZIndex = 62
+CS.Parent = Modal
+StyleRowFrame(CS, 10, 0.2, true)
+
+local MBF = Instance.new("Frame")
+MBF.Size = UDim2.new(1, -28, 0, 34)
+MBF.Position = UDim2.new(0, 14, 1, -42)
+MBF.BackgroundTransparency = 1
+MBF.ZIndex = 62
+MBF.Parent = Modal
+
+local CopyScriptBtn = Instance.new("TextButton")
+CopyScriptBtn.Size = UDim2.new(0.485, 0, 1, 0)
+CopyScriptBtn.BackgroundColor3 = MonoPalette.BtnBg
+CopyScriptBtn.Text = "COPY SCRIPT"
+CopyScriptBtn.TextColor3 = MonoPalette.WhiteSoft
+CopyScriptBtn.TextSize = 11
+CopyScriptBtn.Font = Enum.Font.GothamBold
+CopyScriptBtn.BorderSizePixel = 0
+CopyScriptBtn.ZIndex = 63
+CopyScriptBtn.Parent = MBF
+Instance.new("UICorner", CopyScriptBtn).CornerRadius = UDim.new(0, 8)
+
+local CopyUrlBtn = Instance.new("TextButton")
+CopyUrlBtn.Size = UDim2.new(0.485, 0, 1, 0)
+CopyUrlBtn.Position = UDim2.new(0.515, 0, 0, 0)
+CopyUrlBtn.BackgroundColor3 = MonoPalette.WhiteSoft
+CopyUrlBtn.Text = "COPY URL"
+CopyUrlBtn.TextColor3 = MonoPalette.KnobDark
+CopyUrlBtn.TextSize = 11
+CopyUrlBtn.Font = Enum.Font.GothamBold
+CopyUrlBtn.BorderSizePixel = 0
+CopyUrlBtn.ZIndex = 63
+CopyUrlBtn.Parent = MBF
+Instance.new("UICorner", CopyUrlBtn).CornerRadius = UDim.new(0, 8)
+
+CopyScriptBtn.MouseButton1Click:Connect(function()
+	CopyToClipboard(currentScriptForView)
+	CopyScriptBtn.Text = "COPIED"
+	task.delay(1.5, function() CopyScriptBtn.Text = "COPY SCRIPT" end)
+end)
+
+CopyUrlBtn.MouseButton1Click:Connect(function()
+	if currentUrlForView and currentUrlForView ~= "" then
+		CopyToClipboard(currentUrlForView)
+		CopyUrlBtn.Text = "URL COPIED"
+		task.delay(1.5, function() CopyUrlBtn.Text = "COPY URL" end)
+	end
+end)
+
+local function SwitchModalTab(tabName)
+	DescTabBtn.TextColor3 = (tabName == "Desc") and MonoPalette.WhiteBright or MonoPalette.GrayMuted
+	CodeTabBtn.TextColor3 = (tabName == "Code") and MonoPalette.CodeText or MonoPalette.GrayMuted
+	CommentsTabBtn.TextColor3 = (tabName == "Comments") and MonoPalette.WhiteBright or MonoPalette.GrayMuted
+	DS.Visible = (tabName == "Desc")
+	SS.Visible = (tabName == "Code")
+	CS.Visible = (tabName == "Comments")
+	MBF.Visible = (tabName ~= "Comments")
+end
+
+DescTabBtn.MouseButton1Click:Connect(function() SwitchModalTab("Desc") end)
+CodeTabBtn.MouseButton1Click:Connect(function() SwitchModalTab("Code") end)
+CommentsTabBtn.MouseButton1Click:Connect(function() SwitchModalTab("Comments") end)
+
+local function FetchScriptDetails(slug)
+	DescAuthor.Text = "By: Loading..."
+	for _, child in pairs(DS:GetChildren()) do
+		if child:IsA("TextLabel") and child.Name == "DescLine" then
+			child:Destroy()
+		end
+	end
+
+	local loadingLbl = Instance.new("TextLabel", DS)
+	loadingLbl.Name = "DescLine"
+	loadingLbl.Size = UDim2.new(1, 0, 0, 20)
+	loadingLbl.BackgroundTransparency = 1
+	loadingLbl.Text = "Loading full description..."
+	loadingLbl.TextColor3 = MonoPalette.GrayMuted
+	loadingLbl.TextSize = 11
+	loadingLbl.Font = Enum.Font.GothamMedium
+	loadingLbl.TextXAlignment = Enum.TextXAlignment.Left
+
+	task.spawn(function()
+		local url = "https://scriptblox.com/api/script/" .. tostring(slug)
+		local res = HttpRequest(url)
+		if loadingLbl then loadingLbl:Destroy() end
+		if res and res.script then
+			local scriptData = res.script
+			local authorName = "Unknown"
+			if scriptData.owner and scriptData.owner.username then
+				authorName = scriptData.owner.username
+			elseif scriptData.user and scriptData.user.username then
+				authorName = scriptData.user.username
+			end
+			DescAuthor.Text = "By: " .. authorName
+
+			local rawDesc = scriptData.features or scriptData.description or "No description provided."
+			rawDesc = rawDesc:gsub("\r", "")
+			local lines = SplitString(rawDesc, "\n")
+			for _, lineText in ipairs(lines) do
+				local lineLbl = Instance.new("TextLabel", DS)
+				lineLbl.Name = "DescLine"
+				lineLbl.Size = UDim2.new(1, 0, 0, lineText == "" and 10 or 0)
+				lineLbl.AutomaticSize = lineText == "" and Enum.AutomaticSize.None or Enum.AutomaticSize.Y
+				lineLbl.BackgroundTransparency = 1
+				lineLbl.Text = lineText
+				lineLbl.TextColor3 = MonoPalette.WhiteSoft
+				lineLbl.TextSize = 11
+				lineLbl.Font = Enum.Font.GothamMedium
+				lineLbl.TextXAlignment = Enum.TextXAlignment.Left
+				lineLbl.TextYAlignment = Enum.TextYAlignment.Top
+				lineLbl.TextWrapped = true
+			end
+		end
+	end)
+end
+
+local function CreateCommentUI(comment, parent, isReply)
+	local userObj = comment.commentBy or comment.replyBy or comment.user or comment.author or comment.by or {}
+	local uName = userObj.username or userObj.name or "Unknown"
+	local pPic = userObj.profilePicture or userObj.avatar or ""
+	local txt = comment.text or comment.body or ""
+	local tAgo = FormatTimeAgo(comment.createdAt)
+
+	local function countVotes(val)
+		if type(val) == "number" then return val end
+		if type(val) == "table" then return #val end
+		return 0
+	end
+
+	local cLikes = comment.likeCount or countVotes(comment.likes) or countVotes(comment.upvotes) or 0
+	local cDislikes = comment.dislikeCount or countVotes(comment.dislikes) or countVotes(comment.downvotes) or 0
+
+	txt = txt:gsub("<", "&lt;"):gsub(">", "&gt;")
+	txt = txt:gsub("(@[%w_]+)", '<font color="#ffffff">%1</font>')
+
+	local cFrame = Instance.new("Frame", parent)
+	cFrame.Size = UDim2.new(1, 0, 0, 0)
+	cFrame.BackgroundTransparency = 1
+	cFrame.AutomaticSize = Enum.AutomaticSize.Y
+
+	local padding = Instance.new("UIPadding", cFrame)
+	padding.PaddingLeft = UDim.new(0, isReply and 44 or 6)
+
+	local avatar = Instance.new("ImageLabel", cFrame)
+	avatar.Size = UDim2.fromOffset(28, 28)
+	avatar.BackgroundTransparency = 1
+	avatar.Image = "rbxassetid://10023616654"
+	avatar.ScaleType = Enum.ScaleType.Crop
+	Instance.new("UICorner", avatar).CornerRadius = UDim.new(1, 0)
+
+	task.spawn(function()
+		if pPic ~= "" then
+			local fullUrl = pPic:match("^http") and pPic or "https://scriptblox.com" .. (pPic:sub(1, 1) == "/" and "" or "/") .. pPic
+			local img = GetTempImageAsset(fullUrl)
+			if img then
+				pcall(function() avatar.Image = img end)
+			end
+		end
+	end)
+
+	local contentBox = Instance.new("Frame", cFrame)
+	contentBox.Size = UDim2.new(1, -38, 0, 0)
+	contentBox.Position = UDim2.fromOffset(38, 0)
+	contentBox.BackgroundTransparency = 1
+	contentBox.AutomaticSize = Enum.AutomaticSize.Y
+
+	local cLayout = Instance.new("UIListLayout", contentBox)
+	cLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	cLayout.Padding = UDim.new(0, 3)
+
+	local topRow = Instance.new("Frame", contentBox)
+	topRow.Size = UDim2.new(1, 0, 0, 16)
+	topRow.BackgroundTransparency = 1
+
+	local hLayout = Instance.new("UIListLayout", topRow)
+	hLayout.FillDirection = Enum.FillDirection.Horizontal
+	hLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	hLayout.Padding = UDim.new(0, 6)
+
+	local userLbl = Instance.new("TextLabel", topRow)
+	userLbl.AutomaticSize = Enum.AutomaticSize.XY
+	userLbl.BackgroundTransparency = 1
+	userLbl.Text = uName
+	userLbl.TextColor3 = MonoPalette.WhiteBright
+	userLbl.Font = Enum.Font.GothamBold
+	userLbl.TextSize = 11
+
+	local timeLbl = Instance.new("TextLabel", topRow)
+	timeLbl.AutomaticSize = Enum.AutomaticSize.XY
+	timeLbl.BackgroundTransparency = 1
+	timeLbl.Text = tAgo
+	timeLbl.TextColor3 = MonoPalette.GrayMuted
+	timeLbl.Font = Enum.Font.GothamMedium
+	timeLbl.TextSize = 10
+
+	local bodyLbl = Instance.new("TextLabel", contentBox)
+	bodyLbl.Size = UDim2.new(1, 0, 0, 0)
+	bodyLbl.AutomaticSize = Enum.AutomaticSize.Y
+	bodyLbl.BackgroundTransparency = 1
+	bodyLbl.TextWrapped = true
+	bodyLbl.RichText = true
+	bodyLbl.TextColor3 = MonoPalette.WhiteSoft
+	bodyLbl.Font = Enum.Font.GothamMedium
+	bodyLbl.TextSize = 11
+	bodyLbl.TextXAlignment = Enum.TextXAlignment.Left
+	bodyLbl.Text = txt
+
+	local actionRow = Instance.new("Frame", contentBox)
+	actionRow.Size = UDim2.new(1, 0, 0, 14)
+	actionRow.BackgroundTransparency = 1
+
+	local actLayout = Instance.new("UIListLayout", actionRow)
+	actLayout.FillDirection = Enum.FillDirection.Horizontal
+	actLayout.Padding = UDim.new(0, 14)
+
+	local function createAct(txtIcon)
+		local l = Instance.new("TextLabel", actionRow)
+		l.AutomaticSize = Enum.AutomaticSize.XY
+		l.BackgroundTransparency = 1
+		l.Text = txtIcon
+		l.TextColor3 = MonoPalette.GrayMuted
+		l.Font = Enum.Font.GothamMedium
+		l.TextSize = 10
+	end
+	createAct("↑ " .. FormatNumber(cLikes))
+	createAct("↓ " .. FormatNumber(cDislikes))
+end
+
+local function FetchAndRenderComments(scriptId)
+	for _, c in pairs(CS:GetChildren()) do
+		if c:IsA("Frame") or c:IsA("TextLabel") then
+			c:Destroy()
+		end
+	end
+
+	local layout = CS:FindFirstChildOfClass("UIListLayout")
+	if not layout then
+		layout = Instance.new("UIListLayout", CS)
+		layout.SortOrder = Enum.SortOrder.LayoutOrder
+		layout.Padding = UDim.new(0, 14)
+	end
+
+	local loadingLbl = Instance.new("TextLabel", CS)
+	loadingLbl.Size = UDim2.new(1, 0, 0, 30)
+	loadingLbl.BackgroundTransparency = 1
+	loadingLbl.Text = "FETCHING COMMENTS..."
+	loadingLbl.TextColor3 = MonoPalette.WhiteBright
+	loadingLbl.Font = Enum.Font.GothamMedium
+	loadingLbl.TextSize = 11
+
+	task.spawn(function()
+		local allComments = {}
+		local fetchPage = 1
+		local maxPages = 1
+		local totalCommentsCount = 0
+
+		repeat
+			local url = "https://scriptblox.com/api/comment/" .. tostring(scriptId) .. "?page=" .. tostring(fetchPage) .. "&max=100"
+			local res = HttpRequest(url)
+			local fetchedComments = {}
+			if res then
+				local dataSource = res.result or res.data or res
+				if type(dataSource.comments) == "table" then
+					fetchedComments = dataSource.comments
+				end
+				maxPages = dataSource.totalPages or 1
+				totalCommentsCount = dataSource.total or totalCommentsCount
+			end
+			for _, c in ipairs(fetchedComments) do
+				table.insert(allComments, c)
+			end
+			if #fetchedComments == 0 then break end
+			fetchPage = fetchPage + 1
+			if fetchPage > 50 then break end
+		until fetchPage > maxPages
+
+		if loadingLbl then loadingLbl:Destroy() end
+		CommentsTabBtn.Text = string.format("COMMENTS (%d)", totalCommentsCount > 0 and totalCommentsCount or #allComments)
+
+		if #allComments == 0 then
+			local noneLbl = Instance.new("TextLabel", CS)
+			noneLbl.Size = UDim2.new(1, 0, 0, 30)
+			noneLbl.BackgroundTransparency = 1
+			noneLbl.Text = "No comments yet."
+			noneLbl.TextColor3 = MonoPalette.GrayMuted
+			noneLbl.Font = Enum.Font.GothamMedium
+			noneLbl.TextSize = 11
+		else
+			for _, c in ipairs(allComments) do
+				CreateCommentUI(c, CS, false)
+				if c.replies and type(c.replies) == "table" and #c.replies > 0 then
+					for _, r in ipairs(c.replies) do
+						CreateCommentUI(r, CS, true)
+					end
+				end
+			end
+		end
+	end)
+end
+
+-- ================= UI STATE & SCRIPT CARDS =================
+local function UpdateUIState()
+	local state = TabData[CurrentTab]
+	for k, v in pairs(Containers) do
+		v.Visible = (k == CurrentTab)
+	end
+
+	if CurrentTab == "ThisGame" then
+		SetCopyVisible(true)
+		GameInfoLabel.Text = CurrentGameName
+	elseif CurrentTab == "Search" then
+		SetCopyVisible(false)
+		GameInfoLabel.Text = "SEARCH: " .. tostring(state.query or "")
+	else
+		SetCopyVisible(false)
+		GameInfoLabel.Text = "ALL SCRIPTS FEED"
+	end
+
+	StatusLabel.Text = ""
+end
+
+local function CreateCard(data, index, tabName)
+	local state = TabData[tabName]
+	local id = data._id or data.slug or (tostring(index) .. tostring(tick()))
+	if state.seen[id] then return false end
+	state.seen[id] = true
+	state.totalLoaded = state.totalLoaded + 1
+
+	local hasKey = data.key or data.keySystem or data.hasKey or false
+	local likes = data.likes or data.likeCount or 0
+	local dislikes = data.dislikes or data.dislikeCount or 0
+	local views = data.views or 0
+	local gid, gname = nil, "Universal"
+
+	if data.game then
+		gid = data.game.gameId or data.game.placeId or data.game.id
+		gname = data.game.name or "Unknown"
+	end
+
+	local ut = FormatTimeAgo(data.createdAt or data.updatedAt)
+	local isCur = gid and tonumber(gid) == tonumber(CurrentGameId)
+
+	local imgUrl = nil
+	if data.image and data.image ~= "" then
+		imgUrl = data.image:match("^http") and data.image or ("https://scriptblox.com" .. (data.image:sub(1, 1) == "/" and "" or "/") .. data.image)
+	elseif data.game and data.game.imageUrl and data.game.imageUrl ~= "" then
+		imgUrl = data.game.imageUrl:match("^http") and data.game.imageUrl or ("https://scriptblox.com" .. (data.game.imageUrl:sub(1, 1) == "/" and "" or "/") .. data.game.imageUrl)
+	end
+
+	local card = Instance.new("Frame")
+	card.Name = "C" .. state.totalLoaded
+	card.BackgroundColor3 = MonoPalette.WhiteBright
+	card.BorderSizePixel = 0
+	card.LayoutOrder = state.totalLoaded
+	card.Parent = Containers[tabName]
+
+	AddGradient(card, ColorSequence.new({
+		ColorSequenceKeypoint.new(0, MonoPalette.RowStart),
+		ColorSequenceKeypoint.new(1, MonoPalette.RowEnd),
+	}), 135)
+	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
+	AddImmortalStroke(card, 1, 0.2, 45, false)
+
+	-- Clean Image Container: no dark backing/border behind the image itself
+	local ia = Instance.new("Frame")
+	ia.Size = UDim2.new(1, -8, 0, 82)
+	ia.Position = UDim2.fromOffset(4, 4)
+	ia.BackgroundTransparency = 1
+	ia.BorderSizePixel = 0
+	ia.ClipsDescendants = true
+	ia.Parent = card
+	Instance.new("UICorner", ia).CornerRadius = UDim.new(0, 6)
+
+	local gi = Instance.new("ImageLabel")
+	gi.Size = UDim2.new(1, 0, 1, 0)
+	gi.BackgroundTransparency = 1
+	gi.BorderSizePixel = 0
+	gi.ScaleType = Enum.ScaleType.Crop
+	gi.ZIndex = 1
+	gi.Parent = ia
+	Instance.new("UICorner", gi).CornerRadius = UDim.new(0, 6)
+
+	local fb = Instance.new("TextLabel")
+	fb.Size = UDim2.new(1, 0, 1, 0)
+	fb.BackgroundTransparency = 1
+	fb.Text = "NO IMG"
+	fb.TextColor3 = MonoPalette.GrayMuted
+	fb.TextSize = 11
+	fb.Font = Enum.Font.GothamMedium
+	fb.ZIndex = 1
+	fb.Parent = ia
+
+	task.spawn(function()
+		local loadedImg = false
+		if imgUrl then
+			local asset = GetTempImageAsset(imgUrl)
+			if asset then
+				pcall(function()
+					gi.Image = asset
+					fb.Visible = false
+					loadedImg = true
+				end)
+			end
+		end
+		if not loadedImg and gid then
+			pcall(function()
+				gi.Image = "rbxthumb://type=GameIcon&id=" .. tostring(gid) .. "&w=150&h=150"
+				task.wait(0.2)
+				if gi.IsLoaded or gi.Image ~= "" then
+					fb.Visible = false
+				end
+			end)
+		end
+	end)
+
+	local kb = Instance.new("TextLabel")
+	kb.Size = UDim2.fromOffset(40, 14)
+	kb.Position = UDim2.new(1, -44, 0, 4)
+	kb.BackgroundColor3 = hasKey and MonoPalette.GrayMuted or MonoPalette.KnobDark
+	kb.Text = hasKey and "KEY" or "FREE"
+	kb.TextColor3 = hasKey and MonoPalette.KnobDark or MonoPalette.WhiteSoft
+	kb.TextSize = 8
+	kb.Font = Enum.Font.GothamBold
+	kb.BorderSizePixel = 0
+	kb.ZIndex = 3
+	kb.Parent = ia
+	Instance.new("UICorner", kb).CornerRadius = UDim.new(0, 4)
+
+	local tl = Instance.new("TextLabel")
+	tl.Size = UDim2.new(1, -10, 0, 15)
+	tl.Position = UDim2.fromOffset(5, 90)
+	tl.BackgroundTransparency = 1
+	tl.Text = data.title or "Unknown"
+	tl.TextColor3 = MonoPalette.TitleStart
+	tl.TextSize = 11
+	tl.Font = Enum.Font.GothamBold
+	tl.TextXAlignment = Enum.TextXAlignment.Left
+	tl.TextTruncate = Enum.TextTruncate.AtEnd
+	tl.Parent = card
+
+	local gl = Instance.new("TextLabel")
+	gl.Size = UDim2.new(1, -10, 0, 13)
+	gl.Position = UDim2.fromOffset(5, 105)
+	gl.BackgroundTransparency = 1
+	gl.Text = gname
+	gl.TextColor3 = isCur and MonoPalette.WhiteBright or MonoPalette.GrayMuted
+	gl.TextSize = 9
+	gl.Font = Enum.Font.GothamMedium
+	gl.TextXAlignment = Enum.TextXAlignment.Left
+	gl.TextTruncate = Enum.TextTruncate.AtEnd
+	gl.Parent = card
+
+	local lt = Instance.new("TextLabel")
+	lt.Size = UDim2.new(1, -10, 0, 13)
+	lt.Position = UDim2.fromOffset(5, 119)
+	lt.BackgroundTransparency = 1
+	lt.Text = string.format("↑ %s  ↓ %s  ◉ %s", FormatNumber(likes), FormatNumber(dislikes), FormatNumber(views))
+	lt.TextColor3 = MonoPalette.GrayMuted
+	lt.TextSize = 9
+	lt.Font = Enum.Font.GothamMedium
+	lt.TextXAlignment = Enum.TextXAlignment.Left
+	lt.Parent = card
+
+	local tml = Instance.new("TextLabel")
+	tml.Size = UDim2.new(1, -10, 0, 13)
+	tml.Position = UDim2.fromOffset(5, 133)
+	tml.BackgroundTransparency = 1
+	tml.Text = "AGE: " .. ut
+	tml.TextColor3 = MonoPalette.WhiteSoft
+	tml.TextSize = 9
+	tml.Font = Enum.Font.GothamMedium
+	tml.TextXAlignment = Enum.TextXAlignment.Left
+	tml.Parent = card
+
+	local vb = Instance.new("TextButton")
+	vb.Size = UDim2.new(0.47, -2, 0, 24)
+	vb.Position = UDim2.fromOffset(5, 151)
+	vb.BackgroundColor3 = MonoPalette.BtnBg
+	vb.Text = "VIEW"
+	vb.TextColor3 = MonoPalette.WhiteSoft
+	vb.TextSize = 10
+	vb.Font = Enum.Font.GothamBold
+	vb.BorderSizePixel = 0
+	vb.Parent = card
+	Instance.new("UICorner", vb).CornerRadius = UDim.new(0, 6)
+
+	local rb = Instance.new("TextButton")
+	rb.Size = UDim2.new(0.47, -2, 0, 24)
+	rb.Position = UDim2.new(0.5, 1, 0, 151)
+	rb.BackgroundColor3 = MonoPalette.WhiteSoft
+	rb.Text = hasKey and "KEY EXEC" or "EXECUTE"
+	rb.TextColor3 = MonoPalette.KnobDark
+	rb.TextSize = 10
+	rb.Font = Enum.Font.GothamBold
+	rb.BorderSizePixel = 0
+	rb.Parent = card
+	Instance.new("UICorner", rb).CornerRadius = UDim.new(0, 6)
+
+	vb.MouseButton1Click:Connect(function()
+		currentScriptForView = data.script or "-- No script provided"
+		currentUrlForView = GetScriptUrl(data)
+		MT.Text = (data.title or "SCRIPT"):upper()
+		SC.Text = currentScriptForView
+		CommentsTabBtn.Text = "COMMENTS (...)"
+		SwitchModalTab("Desc")
+		ModalOverlay.Visible = true
+		if data.slug then FetchScriptDetails(data.slug) end
+		if data._id then FetchAndRenderComments(data._id) end
+	end)
+
+	rb.MouseButton1Click:Connect(function()
+		local s = data.script or ""
+		if s ~= "" then
+			PromptExecute(data.title or "Script", function(confirmed)
+				if confirmed then
+					rb.Text = "..."
+					task.spawn(function()
+						local ok = pcall(function() loadstring(s)() end)
+						rb.Text = ok and "DONE" or "ERROR"
+						task.delay(1, function()
+							rb.Text = hasKey and "KEY EXEC" or "EXECUTE"
+						end)
+					end)
+				end
+			end)
+		end
+	end)
+
+	return true
+end
+
+-- ================= PAGINATION & NAVIGATION =================
+local function LoadPage(tabName)
+	local state = TabData[tabName]
+	if state.isLoading or not state.hasMore then return end
+	state.isLoading = true
+	if CurrentTab == tabName then LoadingFrame.Visible = true end
+
+	task.spawn(function()
+		local url
+		if state.query and state.query ~= "" then
+			url = string.format("https://scriptblox.com/api/script/search?q=%s&page=%d&max=%d", HttpService:UrlEncode(state.query), state.page, maxPerPage)
+		else
+			url = string.format("https://scriptblox.com/api/script/fetch?page=%d&max=%d", state.page, maxPerPage)
+		end
+
+		local result = HttpRequest(url)
+		if CurrentTab == tabName then LoadingFrame.Visible = false end
+
+		if result and result.result then
+			local scripts = result.result.scripts or {}
+			local totalPages = result.result.totalPages or 1
+			state.totalApi = result.result.total or state.totalApi
+			if #scripts > 0 then
+				for _, d in ipairs(scripts) do
+					CreateCard(d, state.totalLoaded + 1, tabName)
+				end
+				state.page = state.page + 1
+				state.hasMore = state.page <= totalPages
+			else
+				state.hasMore = false
+			end
+		else
+			state.hasMore = false
+		end
+
+		state.isLoading = false
+		if CurrentTab == tabName then
+			UpdateUIState()
+			task.defer(function()
+				if Containers[tabName] then
+					local grid = Containers[tabName]:FindFirstChildOfClass("UIGridLayout")
+					if grid then
+						Containers[tabName].CanvasSize = UDim2.fromOffset(0, grid.AbsoluteContentSize.Y + 18)
+					end
+				end
+			end)
+		end
+	end)
+end
+
+local function ClearContent(tabName)
+	if Containers[tabName] then
+		for _, c in pairs(Containers[tabName]:GetChildren()) do
+			if c:IsA("Frame") then
+				c:Destroy()
+			end
+		end
+		Containers[tabName].CanvasPosition = Vector2.new(0, 0)
+	end
+end
+
+local function TriggerSearch(queryText)
+	CurrentTab = "Search"
+	SetActiveTabStyle("Search")
+	TabData.Search = { page = 1, hasMore = true, isLoading = false, totalLoaded = 0, totalApi = 0, query = queryText, seen = {} }
+	ClearContent("Search")
+	UpdateUIState()
+	LoadPage("Search")
+end
+
+local function SwitchToFree()
+	CurrentTab = "Free"
+	SetActiveTabStyle("Free")
+	UpdateUIState()
+	if TabData.Free.totalLoaded == 0 then
+		LoadPage("Free")
+	end
+end
+
+local function SwitchToThisGame()
+	CurrentTab = "ThisGame"
+	SetActiveTabStyle("ThisGame")
+	UpdateUIState()
+	if TabData.ThisGame.totalLoaded == 0 then
+		local cleanName = CurrentGameName:gsub("%[.-%]", ""):gsub("%(.-%)", ""):gsub("【.-】", ""):match("^%s*(.-)%s*$")
+		if not cleanName or cleanName == "" then
+			cleanName = CurrentGameName
+		end
+		TabData.ThisGame.query = cleanName
+		LoadPage("ThisGame")
+	end
+end
+
+-- Header & Rollup / Floating Toggle Bindings
+local collapsed = false
+MinBtn.MouseButton1Click:Connect(function()
+	collapsed = not collapsed
+	MinBtn.Text = collapsed and "+" or "−"
+	Body.Visible = not collapsed
+	TweenService:Create(MainFrame, TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+		Size = UDim2.fromOffset(EXPANDED_W, collapsed and COLLAPSED_H or EXPANDED_H),
+	}):Play()
+end)
+
+CloseBtn.MouseButton1Click:Connect(function()
+	ConfirmOverlay.Visible = true
+end)
+
+local toggleClickStart
+ToggleBtn.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		toggleClickStart = input.Position
+	end
+end)
+ToggleBtn.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		if toggleClickStart and (input.Position - toggleClickStart).Magnitude < 10 then
+			MainFrame.Visible = true
+			ToggleBtn.Visible = false
+		end
+	end
+end)
+
+Dragify(MainFrame, Header)
+Dragify(ToggleBtn, ToggleBtn)
+
+-- Auto-Pagination Loop & Scroll Listener
+task.spawn(function()
+	while ScreenGui.Parent and shared._ImmortalScriptBloxRunning do
+		task.wait(0.25)
+		if not MainFrame.Visible or collapsed or ModalOverlay.Visible or ConfirmOverlay.Visible or ExecConfirmOverlay.Visible then
+			continue
+		end
+		local activeContainer = Containers[CurrentTab]
+		local state = TabData[CurrentTab]
+		if not activeContainer or state.isLoading or not state.hasMore then
+			continue
+		end
+		local scrollPos = activeContainer.CanvasPosition.Y
+		local canvasH = activeContainer.CanvasSize.Y.Offset
+		local frameH = activeContainer.AbsoluteSize.Y
+		if canvasH <= frameH + 50 or (canvasH - scrollPos - frameH < 400) then
+			LoadPage(CurrentTab)
+		end
+	end
+end)
+
+for _, sf in pairs(Containers) do
+	sf:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		if sf.Visible then
+			local state = TabData[CurrentTab]
+			if state.isLoading or not state.hasMore then return end
+			if sf.CanvasSize.Y.Offset - sf.CanvasPosition.Y - sf.AbsoluteSize.Y < 300 then
+				task.defer(function()
+					LoadPage(CurrentTab)
+				end)
+			end
+		end
+	end)
+end
+
+SearchBtn.MouseButton1Click:Connect(function()
+	local t = SearchBox.Text
+	if t and t ~= "" then TriggerSearch(t) end
+end)
+
+SearchBox.FocusLost:Connect(function(e)
+	if e then
+		local t = SearchBox.Text
+		if t and t ~= "" then TriggerSearch(t) end
+	end
+end)
+
+FreeTab.MouseButton1Click:Connect(function() SwitchToFree() end)
+ThisGameTab.MouseButton1Click:Connect(function() SwitchToThisGame() end)
+
+task.spawn(function()
+	SwitchToFree()
+end)
