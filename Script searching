@@ -22,7 +22,16 @@ local CoreGui = cloneref(game:GetService("CoreGui"))
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- FREE UP MOBILE STORAGE: Clean up old folders from previous versions
+-- ================= ชุดฟอนต์พรีเมียม =================
+local PremiumFonts = {
+	Display = Enum.Font.BuilderSansBold,
+	Heading = Enum.Font.BuilderSansBold,
+	Body = Enum.Font.BuilderSansMedium,
+	Subtle = Enum.Font.BuilderSans,
+	Mono = Enum.Font.RobotoMono,
+}
+
+-- ล้างโฟลเดอร์รูปเก่าทิ้งจะได้ไม่เปลืองพื้นที่เครื่อง
 pcall(function()
 	if isfolder and delfolder then
 		if isfolder(".ScriptBlox_Thumbnails") then delfolder(".ScriptBlox_Thumbnails") end
@@ -34,7 +43,7 @@ if PlayerGui:FindFirstChild("ScriptBloxUI") then
 	PlayerGui.ScriptBloxUI:Destroy()
 end
 
--- ================= IMMORTAL MONOCHROME PALETTE =================
+-- ================= โทนสีขาว-ดำ IMMORTAL =================
 local MonoPalette = {
 	MainBgStart = Color3.fromRGB(8, 8, 8),
 	MainBgMid = Color3.fromRGB(14, 14, 14),
@@ -73,7 +82,167 @@ local MonoPalette = {
 	Glow = Color3.fromRGB(0, 0, 0),
 }
 
--- ================= OUTER SHADOW HELPER =================
+-- ================= ระบบภาษา ไทย / อังกฤษ =================
+local CurrentLang = "TH" -- "TH" หรือ "EN"
+
+local LangDict = {
+	TH = {
+		UnknownGame = "ไม่ทราบชื่อแมพ",
+		AllGames = "ใช้ได้ทุกแมพ",
+		UnknownScript = "ไม่ทราบชื่อ",
+		SearchPlaceholder = "ค้นหาสคริปต์...",
+		TabFree = "ทั้งหมด",
+		TabThisGame = "แมพนี้",
+		LoadingGameInfo = "กำลังโหลดข้อมูลแมพ...",
+		CopyId = "ก๊อป ID",
+		CopyName = "ก๊อปชื่อแมพ",
+		Copied = "ก๊อปแล้ว",
+		HeaderAllScripts = "สคริปต์ทั้งหมด",
+		HeaderSearchPrefix = "ค้นหา: ",
+		LoadingScripts = "กำลังโหลดสคริปต์...",
+		UnloadTitle = "จะปิดหน้าต่าง ScriptBlox ใช่ไหม?",
+		UnloadConfirm = "ปิดเลย",
+		Cancel = "ยกเลิก",
+		ExecTitle = "ยืนยันที่จะรันสคริปต์นี้ไหม?",
+		ExecConfirm = "รันเลย",
+		ExecPromptFmt = 'รันสคริปต์ "%s" ไหม?',
+		DefaultScriptTitle = "สคริปต์",
+		ViewerTitle = "ดูรายละเอียดสคริปต์",
+		ModalDesc = "คำอธิบาย",
+		ModalCode = "โค้ดดิบ",
+		ModalCommentsFmt = "คอมเมนต์ (%d)",
+		ModalCommentsLoading = "คอมเมนต์ (...)",
+		AuthorLoading = "ผู้สร้าง: กำลังโหลด...",
+		AuthorPrefix = "ผู้สร้าง: ",
+		AuthorUnknown = "ไม่ระบุ",
+		FetchingDesc = "กำลังดึงรายละเอียดเต็ม...",
+		NoDesc = "ไม่มีคำอธิบายเพิ่มเติม",
+		NoCode = "-- ไม่มีโค้ดสคริปต์",
+		CopyCode = "ก๊อปโค้ด",
+		CopiedCode = "ก๊อปแล้ว",
+		CopyUrl = "ก๊อปลิงก์",
+		CopiedUrl = "ก๊อปลิงก์แล้ว",
+		CommentAnon = "ไม่ระบุชื่อ",
+		LoadingComments = "กำลังโหลดคอมเมนต์...",
+		NoComments = "ยังไม่มีคอมเมนต์",
+		NoImage = "ไม่มีรูป",
+		KeyBadge = "มีคีย์",
+		FreeBadge = "ฟรี",
+		UpdatedPrefix = "อัปเดต: ",
+		ViewCode = "ดูโค้ด",
+		RunKey = "รัน (คีย์)",
+		RunNow = "รันเลย",
+		RunSuccess = "สำเร็จ",
+		RunFail = "พัง",
+		JustNow = "เมื่อกี้",
+		MinSuffix = " น.",
+		HourSuffix = " ชม.",
+		DaySuffix = " วัน",
+		WeekSuffix = " สัปดาห์",
+	},
+	EN = {
+		UnknownGame = "Unknown Game",
+		AllGames = "Universal",
+		UnknownScript = "Untitled",
+		SearchPlaceholder = "Search scripts...",
+		TabFree = "All",
+		TabThisGame = "This Game",
+		LoadingGameInfo = "Loading game info...",
+		CopyId = "Copy ID",
+		CopyName = "Copy Name",
+		Copied = "Copied",
+		HeaderAllScripts = "All Scripts",
+		HeaderSearchPrefix = "Search: ",
+		LoadingScripts = "Loading scripts...",
+		UnloadTitle = "Close ScriptBlox window?",
+		UnloadConfirm = "Close",
+		Cancel = "Cancel",
+		ExecTitle = "Confirm executing this script?",
+		ExecConfirm = "Execute",
+		ExecPromptFmt = 'Execute "%s"?',
+		DefaultScriptTitle = "Script",
+		ViewerTitle = "Script Viewer",
+		ModalDesc = "Description",
+		ModalCode = "Source Code",
+		ModalCommentsFmt = "Comments (%d)",
+		ModalCommentsLoading = "Comments (...)",
+		AuthorLoading = "Author: Loading...",
+		AuthorPrefix = "Author: ",
+		AuthorUnknown = "Unknown",
+		FetchingDesc = "Fetching full description...",
+		NoDesc = "No additional description.",
+		NoCode = "-- No script source available",
+		CopyCode = "Copy Code",
+		CopiedCode = "Copied",
+		CopyUrl = "Copy Link",
+		CopiedUrl = "Link Copied",
+		CommentAnon = "Anonymous",
+		LoadingComments = "Loading comments...",
+		NoComments = "No comments yet",
+		NoImage = "No Image",
+		KeyBadge = "KEY",
+		FreeBadge = "FREE",
+		UpdatedPrefix = "Updated: ",
+		ViewCode = "View Code",
+		RunKey = "Run (Key)",
+		RunNow = "Execute",
+		RunSuccess = "Done",
+		RunFail = "Error",
+		JustNow = "Just now",
+		MinSuffix = "m",
+		HourSuffix = "h",
+		DaySuffix = "d",
+		WeekSuffix = "w",
+	},
+}
+
+local function L(key)
+	local dict = LangDict[CurrentLang] or LangDict.TH
+	return dict[key] or LangDict.TH[key] or key
+end
+
+-- ================= ระบบสเกลขนาดตัวอักษรตามขนาด UI =================
+local EXPANDED_W, EXPANDED_H = 580, 460
+local MIN_MAIN_W, MIN_MAIN_H = 390, 290
+local COLLAPSED_H = 46
+local VIEWER_W, VIEWER_H = 420, 420
+local VIEWER_GAP = 18
+
+local CurrentFontScale = 1
+local ScaledTextRegistry = setmetatable({}, { __mode = "k" })
+
+local function ComputeFontScale(w, h)
+	local areaRatio = (math.max(w, 1) * math.max(h, 1)) / (EXPANDED_W * EXPANDED_H)
+	return math.clamp(math.sqrt(areaRatio), 0.80, 1.55)
+end
+
+local function ApplyTextSizeForScale(obj, baseSize, scale)
+	if not obj or not obj.Parent then return end
+	if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+		local scaled = math.round(baseSize * scale)
+		obj.TextSize = math.clamp(scaled, 7, 32)
+	end
+end
+
+local function RegisterScaledText(obj, baseSize)
+	if not obj then return baseSize end
+	local resolvedBase = baseSize or obj.TextSize or 11
+	ScaledTextRegistry[obj] = resolvedBase
+	ApplyTextSizeForScale(obj, resolvedBase, CurrentFontScale)
+	obj.Destroying:Connect(function()
+		ScaledTextRegistry[obj] = nil
+	end)
+	return resolvedBase
+end
+
+local function ApplyUIScale(scale)
+	CurrentFontScale = math.clamp(scale or 1, 0.80, 1.55)
+	for obj, baseSize in pairs(ScaledTextRegistry) do
+		ApplyTextSizeForScale(obj, baseSize, CurrentFontScale)
+	end
+end
+
+-- ================= ตัวช่วยใส่เงาขอบนอก =================
 local function AttachOuterGlow(parent, opts)
 	opts = opts or {}
 	local offsetY = opts.offsetY or 0
@@ -94,7 +263,7 @@ local function AttachOuterGlow(parent, opts)
 	return glow
 end
 
--- ================= CLEAN PREMIUM CLICK SOUND SYSTEM =================
+-- ================= ระบบเสียงคลิก UI =================
 local SoundConfig = {
 	Enabled = true,
 	HoverSoundId = "rbxassetid://6895079853",
@@ -159,13 +328,14 @@ local function PlayUISound(kind)
 	end)
 end
 
--- ================= FADE ANIMATION SYSTEM =================
+-- ================= ระบบอนิเมชันเฟด =================
 local AnimInfo = {
 	Press = TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 	Release = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 	Hover = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 	OverlayIn = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 	OverlayOut = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+	Switch = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
 }
 
 local ActiveTweens = setmetatable({}, { __mode = "k" })
@@ -201,7 +371,7 @@ end
 
 local function ApplyButtonFade(btn, opts)
 	opts = opts or {}
-	local baseTextSize = opts.textSize or btn.TextSize or 11
+	local baseTextSize = RegisterScaledText(btn, opts.textSize or btn.TextSize or 11)
 	local soundKind = opts.sound or (opts.accentSound and "Accent" or "Press")
 
 	local idleBgTrans = opts.idleBgTransparency or 0
@@ -211,7 +381,7 @@ local function ApplyButtonFade(btn, opts)
 	local hoverTextTrans = opts.hoverTextTransparency or 0
 	local pressTextTrans = opts.pressTextTransparency or 0.25
 
-	btn.TextSize = baseTextSize
+	ApplyTextSizeForScale(btn, baseTextSize, CurrentFontScale)
 	btn.TextWrapped = false
 	btn.TextTruncate = Enum.TextTruncate.AtEnd
 
@@ -368,7 +538,7 @@ local function StyleRowFrame(inst, cornerRadius, strokeTrans, noStroke)
 	end
 end
 
--- ================= STATE & DATA =================
+-- ================= สถานะและข้อมูล =================
 local TabData = {
 	Free = { page = 1, hasMore = true, isLoading = false, totalLoaded = 0, totalApi = 0, query = nil, seen = {} },
 	ThisGame = { page = 1, hasMore = true, isLoading = false, totalLoaded = 0, totalApi = 0, query = nil, seen = {} },
@@ -378,10 +548,19 @@ local TabData = {
 local CurrentTab = "Free"
 local maxPerPage = 50
 local CurrentGameId = game.PlaceId
-local CurrentGameName = "Unknown Game"
+local CurrentGameName = L("UnknownGame")
+local gameNameLoaded = false
 local currentScriptForView = ""
 local currentUrlForView = ""
+local currentViewerTitle = ""
+local currentViewerAuthor = nil
+local currentCommentsCount = nil
 local isUIDraggable = true
+local LanguageListeners = {}
+
+local function OnLanguageChanged(fn)
+	table.insert(LanguageListeners, fn)
+end
 
 local function SplitString(str, delim)
 	local result = {}
@@ -414,12 +593,12 @@ local function FormatTimeAgo(dateString)
 			min = tonumber(mi),
 			sec = tonumber(s),
 		})
-		local diff = os.time() - t
-		if diff < 60 then return "now"
-		elseif diff < 3600 then return math.floor(diff / 60) .. "m"
-		elseif diff < 86400 then return math.floor(diff / 3600) .. "h"
-		elseif diff < 604800 then return math.floor(diff / 86400) .. "d"
-		else return math.floor(diff / 604800) .. "w" end
+		local diff = math.max(0, os.time() - t)
+		if diff < 60 then return L("JustNow")
+		elseif diff < 3600 then return math.floor(diff / 60) .. L("MinSuffix")
+		elseif diff < 86400 then return math.floor(diff / 3600) .. L("HourSuffix")
+		elseif diff < 604800 then return math.floor(diff / 86400) .. L("DaySuffix")
+		else return math.floor(diff / 604800) .. L("WeekSuffix") end
 	end)
 	return ok and result or "?"
 end
@@ -435,14 +614,16 @@ end
 
 local function GetCurrentGameInfo()
 	local gameId = game.PlaceId
-	local gameName = "Unknown Game"
+	local gameName = L("UnknownGame")
+	local found = false
 	pcall(function()
 		local info = MarketplaceService:GetProductInfo(gameId)
-		if info and info.Name then
+		if info and info.Name and info.Name ~= "" then
 			gameName = info.Name
+			found = true
 		end
 	end)
-	return gameId, gameName
+	return gameId, gameName, found
 end
 
 local function HttpRequest(url)
@@ -458,7 +639,7 @@ local function HttpRequest(url)
 	return ok and res or nil
 end
 
--- ================= GHOST IMAGE LOADER (0 MB STORAGE USED) =================
+-- ================= โหลดรูปชั่วคราวแบบไม่ค้างไฟล์ในเครื่อง =================
 local MemoryCache = {}
 local function GetTempImageAsset(url)
 	if not url or url == "" then return nil end
@@ -496,7 +677,7 @@ local function CopyToClipboard(text)
 	end)
 end
 
--- ================= BUILD IMMORTAL GUI =================
+-- ================= สร้างหน้าต่าง GUI =================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "ScriptBloxUI"
 ScreenGui.ResetOnSpawn = false
@@ -523,11 +704,6 @@ local function GetViewportBounds()
 	end
 	return math.max(w, 1), math.max(h, 1)
 end
-
-local EXPANDED_W, EXPANDED_H = 580, 460
-local COLLAPSED_H = 46
-local VIEWER_W, VIEWER_H = 420, 420
-local VIEWER_GAP = 18
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "Main"
@@ -572,7 +748,7 @@ task.defer(function()
 	)
 end)
 
--- Top-Left Toggle UI Button ("ToggleUICornor5") without shadow, matching Header LogoIcon
+-- ปุ่มเปิด-ปิดเมนูมุมซ้ายบน
 local ToggleBtn = Instance.new("TextButton")
 ToggleBtn.Name = "ToggleUICornor5"
 ToggleBtn.Size = UDim2.fromOffset(46, 46)
@@ -602,7 +778,7 @@ ToggleIcon.ZIndex = 101
 ToggleIcon.Parent = ToggleBtn
 Instance.new("UICorner", ToggleIcon).CornerRadius = UDim.new(0, 8)
 
--- ================= SCRIPT VIEWER =================
+-- ================= หน้าต่างดูรายละเอียดสคริปต์ =================
 local Modal = Instance.new("Frame")
 Modal.Name = "ScriptViewerRight"
 Modal.Size = UDim2.fromOffset(VIEWER_W, VIEWER_H)
@@ -740,6 +916,105 @@ local function Dragify(frame, dragHandle, ignoreDraggableFlag)
 	end)
 end
 
+-- ================= ระบบลากตรงมุมเพื่อปรับขนาด UI และตัวอักษร =================
+local function MakeResizable(targetFrame, minW, minH, onResize)
+	local resizeBtn = Instance.new("TextButton")
+	resizeBtn.Name = "CornerResizeHandle"
+	resizeBtn.Size = UDim2.fromOffset(22, 22)
+	resizeBtn.Position = UDim2.new(1, -22, 1, -22)
+	resizeBtn.BackgroundTransparency = 1
+	resizeBtn.Text = ""
+	resizeBtn.AutoButtonColor = false
+	resizeBtn.ZIndex = 45
+	resizeBtn.Active = true
+	resizeBtn.Parent = targetFrame
+
+	local line1 = Instance.new("Frame")
+	line1.Size = UDim2.fromOffset(10, 1.5)
+	line1.Position = UDim2.fromOffset(6, 12)
+	line1.Rotation = -45
+	line1.BackgroundColor3 = MonoPalette.GrayMuted
+	line1.BackgroundTransparency = 0.35
+	line1.BorderSizePixel = 0
+	line1.ZIndex = 46
+	line1.Parent = resizeBtn
+
+	local line2 = Instance.new("Frame")
+	line2.Size = UDim2.fromOffset(6, 1.5)
+	line2.Position = UDim2.fromOffset(10, 14)
+	line2.Rotation = -45
+	line2.BackgroundColor3 = MonoPalette.GrayMuted
+	line2.BackgroundTransparency = 0.35
+	line2.BorderSizePixel = 0
+	line2.ZIndex = 46
+	line2.Parent = resizeBtn
+
+	local activeResizeInput = nil
+	local startMousePos = Vector2.zero
+	local startSize = Vector2.zero
+	local isHovering = false
+
+	local function UpdateGripVisual(active)
+		local col = active and MonoPalette.WhiteBright or (isHovering and MonoPalette.WhiteSoft or MonoPalette.GrayMuted)
+		local trans = active and 0 or (isHovering and 0.1 or 0.35)
+		PlayTween(line1, AnimInfo.Hover, { BackgroundColor3 = col, BackgroundTransparency = trans })
+		PlayTween(line2, AnimInfo.Hover, { BackgroundColor3 = col, BackgroundTransparency = trans })
+	end
+
+	resizeBtn.MouseEnter:Connect(function()
+		isHovering = true
+		PlayUISound("Hover")
+		UpdateGripVisual(activeResizeInput ~= nil)
+	end)
+
+	resizeBtn.MouseLeave:Connect(function()
+		isHovering = false
+		UpdateGripVisual(activeResizeInput ~= nil)
+	end)
+
+	resizeBtn.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			activeResizeInput = input
+			startMousePos = Vector2.new(input.Position.X, input.Position.Y)
+			local absSize = targetFrame.AbsoluteSize
+			startSize = Vector2.new(absSize.X, absSize.Y)
+			PlayUISound("Press")
+			UpdateGripVisual(true)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if activeResizeInput and input == activeResizeInput then
+			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+				local deltaX = input.Position.X - startMousePos.X
+				local deltaY = input.Position.Y - startMousePos.Y
+				local screenW, screenH = GetViewportBounds()
+				local pos = targetFrame.AbsolutePosition
+				local maxW = math.max(minW, screenW - pos.X - 12)
+				local maxH = math.max(minH, screenH - pos.Y - 12)
+
+				local newW = math.clamp(math.floor(startSize.X + deltaX), minW, maxW)
+				local newH = math.clamp(math.floor(startSize.Y + deltaY), minH, maxH)
+				targetFrame.Size = UDim2.fromOffset(newW, newH)
+				ApplyUIScale(ComputeFontScale(newW, newH))
+
+				if onResize then
+					onResize(newW, newH)
+				end
+			end
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if activeResizeInput == input then
+			activeResizeInput = nil
+			UpdateGripVisual(false)
+		end
+	end)
+
+	return resizeBtn
+end
+
 local function SetViewerFade(trans)
 	ModalBg.BackgroundTransparency = trans
 	ViewerDivider.BackgroundTransparency = math.clamp(trans + 0.15, 0, 1)
@@ -776,7 +1051,7 @@ local function OpenViewerRightSide()
 	PlayTween(ViewerOuterGlow, AnimInfo.OverlayIn, { ImageTransparency = 0.45 })
 end
 
--- Header
+-- ส่วนหัว
 local Header = Instance.new("Frame")
 Header.Name = "Header"
 Header.Size = UDim2.new(1, 0, 0, COLLAPSED_H)
@@ -796,16 +1071,17 @@ LogoIcon.Parent = Header
 Instance.new("UICorner", LogoIcon).CornerRadius = UDim.new(0, 8)
 
 local Logo = Instance.new("TextLabel")
-Logo.Size = UDim2.fromOffset(110, COLLAPSED_H)
+Logo.Size = UDim2.fromOffset(102, COLLAPSED_H)
 Logo.Position = UDim2.fromOffset(44, 0)
 Logo.BackgroundTransparency = 1
 Logo.Text = "SOLSTICE"
 Logo.TextColor3 = MonoPalette.WhiteBright
-Logo.TextSize = 14
-Logo.Font = Enum.Font.GothamBold
+Logo.TextSize = 15
+Logo.Font = PremiumFonts.Display
 Logo.TextXAlignment = Enum.TextXAlignment.Left
 Logo.ZIndex = 2
 Logo.Parent = Header
+RegisterScaledText(Logo, 15)
 
 AddGradient(Logo, ColorSequence.new({
 	ColorSequenceKeypoint.new(0, MonoPalette.TitleStart),
@@ -813,10 +1089,10 @@ AddGradient(Logo, ColorSequence.new({
 	ColorSequenceKeypoint.new(1, MonoPalette.TitleEnd),
 }), 0)
 
--- Search Bar
+-- ช่องค้นหา (เว้นพื้นที่ให้ Switch ภาษา ไทย/อังกฤษ + ปุ่มปิด)
 local SearchFrame = Instance.new("Frame")
-SearchFrame.Size = UDim2.fromOffset(246, 30)
-SearchFrame.Position = UDim2.fromOffset(156, 8)
+SearchFrame.Size = UDim2.new(1, -246, 0, 30)
+SearchFrame.Position = UDim2.fromOffset(148, 8)
 SearchFrame.BackgroundColor3 = MonoPalette.WhiteBright
 SearchFrame.BorderSizePixel = 0
 SearchFrame.ZIndex = 2
@@ -827,16 +1103,17 @@ local SearchBox = Instance.new("TextBox")
 SearchBox.Size = UDim2.new(1, -38, 1, 0)
 SearchBox.Position = UDim2.fromOffset(8, 0)
 SearchBox.BackgroundTransparency = 1
-SearchBox.PlaceholderText = "Search scripts..."
+SearchBox.PlaceholderText = L("SearchPlaceholder")
 SearchBox.PlaceholderColor3 = MonoPalette.GrayMuted
 SearchBox.TextColor3 = MonoPalette.WhiteSoft
 SearchBox.TextSize = 12
-SearchBox.Font = Enum.Font.GothamMedium
+SearchBox.Font = PremiumFonts.Body
 SearchBox.TextXAlignment = Enum.TextXAlignment.Left
 SearchBox.ClearTextOnFocus = false
 SearchBox.Text = ""
 SearchBox.ZIndex = 3
 SearchBox.Parent = SearchFrame
+RegisterScaledText(SearchBox, 12)
 
 local SearchBtn = Instance.new("TextButton")
 SearchBtn.Size = UDim2.fromOffset(26, 22)
@@ -845,7 +1122,7 @@ SearchBtn.BackgroundColor3 = MonoPalette.WhiteSoft
 SearchBtn.Text = "→"
 SearchBtn.TextColor3 = MonoPalette.KnobDark
 SearchBtn.TextSize = 13
-SearchBtn.Font = Enum.Font.GothamBold
+SearchBtn.Font = PremiumFonts.Heading
 SearchBtn.BorderSizePixel = 0
 SearchBtn.ZIndex = 3
 SearchBtn.Parent = SearchFrame
@@ -859,6 +1136,89 @@ ApplyButtonFade(SearchBtn, {
 	sound = "Accent",
 })
 
+-- ================= สวิตช์เปลี่ยนภาษา TH / EN แบบสไลด์คลีนๆ =================
+local LangSwitch = Instance.new("TextButton")
+LangSwitch.Name = "LangSwitch"
+LangSwitch.Size = UDim2.fromOffset(52, 26)
+LangSwitch.Position = UDim2.new(1, -94, 0.5, -13)
+LangSwitch.BackgroundColor3 = MonoPalette.BtnBg
+LangSwitch.Text = ""
+LangSwitch.AutoButtonColor = false
+LangSwitch.BorderSizePixel = 0
+LangSwitch.ZIndex = 3
+LangSwitch.Parent = Header
+Instance.new("UICorner", LangSwitch).CornerRadius = UDim.new(1, 0)
+local langStroke = AddImmortalStroke(LangSwitch, 1, 0.28, 45, false)
+
+local LangKnob = Instance.new("Frame")
+LangKnob.Name = "Knob"
+LangKnob.Size = UDim2.fromOffset(20, 20)
+LangKnob.Position = UDim2.fromOffset(3, 3)
+LangKnob.BackgroundColor3 = MonoPalette.WhiteSoft
+LangKnob.BorderSizePixel = 0
+LangKnob.ZIndex = 4
+LangKnob.Parent = LangSwitch
+Instance.new("UICorner", LangKnob).CornerRadius = UDim.new(1, 0)
+
+local LangKnobLabel = Instance.new("TextLabel")
+LangKnobLabel.Name = "KnobText"
+LangKnobLabel.Size = UDim2.new(1, 0, 1, 0)
+LangKnobLabel.BackgroundTransparency = 1
+LangKnobLabel.Text = "TH"
+LangKnobLabel.TextColor3 = MonoPalette.KnobDark
+LangKnobLabel.TextSize = 10
+LangKnobLabel.Font = PremiumFonts.Heading
+LangKnobLabel.ZIndex = 5
+LangKnobLabel.Parent = LangKnob
+RegisterScaledText(LangKnobLabel, 10)
+
+local LangGhostHint = Instance.new("TextLabel")
+LangGhostHint.Name = "GhostHint"
+LangGhostHint.Size = UDim2.fromOffset(22, 20)
+LangGhostHint.Position = UDim2.fromOffset(27, 3)
+LangGhostHint.BackgroundTransparency = 1
+LangGhostHint.Text = "EN"
+LangGhostHint.TextColor3 = MonoPalette.GrayMuted
+LangGhostHint.TextSize = 10
+LangGhostHint.Font = PremiumFonts.Heading
+LangGhostHint.ZIndex = 4
+LangGhostHint.Parent = LangSwitch
+RegisterScaledText(LangGhostHint, 10)
+
+local function SyncLangSwitchVisual(immediate)
+	local isEN = (CurrentLang == "EN")
+	local knobPos = isEN and UDim2.fromOffset(29, 3) or UDim2.fromOffset(3, 3)
+	local hintPos = isEN and UDim2.fromOffset(3, 3) or UDim2.fromOffset(27, 3)
+
+	LangKnobLabel.Text = isEN and "EN" or "TH"
+	LangGhostHint.Text = isEN and "TH" or "EN"
+
+	if immediate then
+		LangKnob.Position = knobPos
+		LangGhostHint.Position = hintPos
+		LangSwitch.BackgroundColor3 = isEN and MonoPalette.BtnHover or MonoPalette.BtnBg
+		langStroke.Transparency = isEN and 0.14 or 0.28
+	else
+		PlayTween(LangKnob, AnimInfo.Switch, { Position = knobPos })
+		PlayTween(LangGhostHint, AnimInfo.Switch, { Position = hintPos })
+		PlayTween(LangSwitch, AnimInfo.Switch, {
+			BackgroundColor3 = isEN and MonoPalette.BtnHover or MonoPalette.BtnBg,
+		})
+		PlayTween(langStroke, AnimInfo.Switch, {
+			Transparency = isEN and 0.14 or 0.28,
+		})
+	end
+end
+
+LangSwitch.MouseEnter:Connect(function()
+	PlayUISound("Hover")
+	PlayTween(langStroke, AnimInfo.Hover, { Transparency = 0.08 })
+end)
+
+LangSwitch.MouseLeave:Connect(function()
+	PlayTween(langStroke, AnimInfo.Hover, { Transparency = (CurrentLang == "EN") and 0.14 or 0.28 })
+end)
+
 local function MakeHeaderBtn(name, txt, offsetX, soundType)
 	local btn = Instance.new("TextButton")
 	btn.Name = name
@@ -868,7 +1228,7 @@ local function MakeHeaderBtn(name, txt, offsetX, soundType)
 	btn.Text = txt
 	btn.TextColor3 = MonoPalette.WhiteSoft
 	btn.TextSize = 14
-	btn.Font = Enum.Font.GothamBold
+	btn.Font = PremiumFonts.Heading
 	btn.BorderSizePixel = 0
 	btn.ZIndex = 2
 	btn.Parent = Header
@@ -890,7 +1250,7 @@ end
 
 local CloseBtn = MakeHeaderBtn("CloseBtn", "×", -38, "Accent")
 
--- Body Container
+-- พื้นที่เนื้อหาหลัก
 local Body = Instance.new("Frame")
 Body.Name = "Body"
 Body.Size = UDim2.new(1, 0, 1, -COLLAPSED_H)
@@ -914,7 +1274,7 @@ AddGradient(TopDivider, ColorSequence.new({
 	ColorSequenceKeypoint.new(1, MonoPalette.RowStart),
 }), 0)
 
--- Tab Bar
+-- แถบแท็บ
 local TabBar = Instance.new("Frame")
 TabBar.Size = UDim2.new(1, -28, 0, 32)
 TabBar.Position = UDim2.fromOffset(14, 6)
@@ -929,21 +1289,27 @@ TL.VerticalAlignment = Enum.VerticalAlignment.Center
 
 local TabRefreshCallbacks = {}
 
-local function MakeTab(tabKey, txt, activeDefault)
+local function FitTabWidth(btn, txt)
+	local charCount = utf8.len(txt) or #txt
+	btn.Size = UDim2.fromOffset(math.max(68, charCount * 11 + 24), 26)
+end
+
+local function MakeTab(tabKey, langKey, activeDefault)
 	local b = Instance.new("TextButton")
-	b.Size = UDim2.fromOffset(#txt * 7 + 26, 26)
+	local initialTxt = L(langKey)
+	FitTabWidth(b, initialTxt)
 	b.BackgroundColor3 = activeDefault and MonoPalette.WhiteSoft or MonoPalette.BtnBg
-	b.Text = txt
+	b.Text = initialTxt
 	b.TextColor3 = activeDefault and MonoPalette.KnobDark or MonoPalette.WhiteSoft
-	b.TextSize = 11
-	b.Font = Enum.Font.GothamBold
+	b.TextSize = 12
+	b.Font = PremiumFonts.Heading
 	b.BorderSizePixel = 0
 	b.ZIndex = 3
 	b.Parent = TabBar
 	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
 
 	local refreshFn = ApplyButtonFade(b, {
-		textSize = 11,
+		textSize = 12,
 		dynamicState = true,
 		isActive = function() return CurrentTab == tabKey end,
 		activeBg = MonoPalette.WhiteSoft,
@@ -957,11 +1323,19 @@ local function MakeTab(tabKey, txt, activeDefault)
 		sound = "Press",
 	})
 	TabRefreshCallbacks[tabKey] = refreshFn
+
+	OnLanguageChanged(function()
+		local nextTxt = L(langKey)
+		b.Text = nextTxt
+		FitTabWidth(b, nextTxt)
+		if refreshFn then refreshFn() end
+	end)
+
 	return b
 end
 
-local FreeTab = MakeTab("Free", "ALL", true)
-local ThisGameTab = MakeTab("ThisGame", "THIS GAME", false)
+local FreeTab = MakeTab("Free", "TabFree", true)
+local ThisGameTab = MakeTab("ThisGame", "TabThisGame", false)
 
 local StatusLabel = Instance.new("TextLabel")
 StatusLabel.Size = UDim2.new(1, -200, 1, 0)
@@ -969,11 +1343,12 @@ StatusLabel.BackgroundTransparency = 1
 StatusLabel.Text = ""
 StatusLabel.TextColor3 = MonoPalette.GrayMuted
 StatusLabel.TextSize = 11
-StatusLabel.Font = Enum.Font.GothamMedium
+StatusLabel.Font = PremiumFonts.Body
 StatusLabel.TextXAlignment = Enum.TextXAlignment.Right
 StatusLabel.Visible = false
 StatusLabel.ZIndex = 2
 StatusLabel.Parent = TabBar
+RegisterScaledText(StatusLabel, 11)
 
 local function SetActiveTabStyle(tabName)
 	for name, refreshFn in pairs(TabRefreshCallbacks) do
@@ -983,7 +1358,7 @@ local function SetActiveTabStyle(tabName)
 	end
 end
 
--- Game Info Strip
+-- แถบข้อมูลแมพ
 local GameInfoBar = Instance.new("Frame")
 GameInfoBar.Size = UDim2.new(1, -28, 0, 26)
 GameInfoBar.Position = UDim2.fromOffset(14, 42)
@@ -997,23 +1372,24 @@ local GameInfoLabel = Instance.new("TextLabel")
 GameInfoLabel.Size = UDim2.new(1, -20, 1, 0)
 GameInfoLabel.Position = UDim2.fromOffset(10, 0)
 GameInfoLabel.BackgroundTransparency = 1
-GameInfoLabel.Text = "LOADING GAME..."
+GameInfoLabel.Text = L("LoadingGameInfo")
 GameInfoLabel.TextColor3 = MonoPalette.TitleStart
-GameInfoLabel.TextSize = 11
-GameInfoLabel.Font = Enum.Font.GothamBold
+GameInfoLabel.TextSize = 12
+GameInfoLabel.Font = PremiumFonts.Heading
 GameInfoLabel.TextXAlignment = Enum.TextXAlignment.Left
 GameInfoLabel.TextTruncate = Enum.TextTruncate.AtEnd
 GameInfoLabel.ZIndex = 3
 GameInfoLabel.Parent = GameInfoBar
+RegisterScaledText(GameInfoLabel, 12)
 
 local CopyIdBtn = Instance.new("TextButton")
-CopyIdBtn.Size = UDim2.fromOffset(58, 18)
-CopyIdBtn.Position = UDim2.new(1, -134, 0.5, -9)
+CopyIdBtn.Size = UDim2.fromOffset(70, 18)
+CopyIdBtn.Position = UDim2.new(1, -158, 0.5, -9)
 CopyIdBtn.BackgroundColor3 = MonoPalette.BtnBg
-CopyIdBtn.Text = "COPY ID"
+CopyIdBtn.Text = L("CopyId")
 CopyIdBtn.TextColor3 = MonoPalette.WhiteSoft
 CopyIdBtn.TextSize = 10
-CopyIdBtn.Font = Enum.Font.GothamBold
+CopyIdBtn.Font = PremiumFonts.Heading
 CopyIdBtn.BorderSizePixel = 0
 CopyIdBtn.Visible = false
 CopyIdBtn.ZIndex = 3
@@ -1029,13 +1405,13 @@ ApplyButtonFade(CopyIdBtn, {
 })
 
 local CopyNameBtn = Instance.new("TextButton")
-CopyNameBtn.Size = UDim2.fromOffset(66, 18)
-CopyNameBtn.Position = UDim2.new(1, -72, 0.5, -9)
+CopyNameBtn.Size = UDim2.fromOffset(82, 18)
+CopyNameBtn.Position = UDim2.new(1, -84, 0.5, -9)
 CopyNameBtn.BackgroundColor3 = MonoPalette.WhiteSoft
-CopyNameBtn.Text = "COPY NAME"
+CopyNameBtn.Text = L("CopyName")
 CopyNameBtn.TextColor3 = MonoPalette.KnobDark
 CopyNameBtn.TextSize = 10
-CopyNameBtn.Font = Enum.Font.GothamBold
+CopyNameBtn.Font = PremiumFonts.Heading
 CopyNameBtn.BorderSizePixel = 0
 CopyNameBtn.Visible = false
 CopyNameBtn.ZIndex = 3
@@ -1051,19 +1427,25 @@ ApplyButtonFade(CopyNameBtn, {
 })
 
 task.spawn(function()
-	CurrentGameId, CurrentGameName = GetCurrentGameInfo()
+	local gid, gname, found = GetCurrentGameInfo()
+	CurrentGameId = gid
+	gameNameLoaded = found
+	CurrentGameName = found and gname or L("UnknownGame")
+	if CurrentTab == "ThisGame" then
+		GameInfoLabel.Text = CurrentGameName
+	end
 end)
 
 CopyIdBtn.MouseButton1Click:Connect(function()
 	CopyToClipboard(tostring(CurrentGameId))
-	CopyIdBtn.Text = "COPIED"
-	task.delay(1, function() CopyIdBtn.Text = "COPY ID" end)
+	CopyIdBtn.Text = L("Copied")
+	task.delay(1, function() CopyIdBtn.Text = L("CopyId") end)
 end)
 
 CopyNameBtn.MouseButton1Click:Connect(function()
 	CopyToClipboard(CurrentGameName)
-	CopyNameBtn.Text = "COPIED"
-	task.delay(1, function() CopyNameBtn.Text = "COPY NAME" end)
+	CopyNameBtn.Text = L("Copied")
+	task.delay(1, function() CopyNameBtn.Text = L("CopyName") end)
 end)
 
 local function SetCopyVisible(v)
@@ -1071,19 +1453,19 @@ local function SetCopyVisible(v)
 	CopyNameBtn.Visible = v
 	if v then
 		GameInfoLabel.Position = UDim2.fromOffset(10, 0)
-		GameInfoLabel.Size = UDim2.new(1, -152, 1, 0)
+		GameInfoLabel.Size = UDim2.new(1, -174, 1, 0)
 	else
 		GameInfoLabel.Position = UDim2.fromOffset(10, 0)
 		GameInfoLabel.Size = UDim2.new(1, -20, 1, 0)
 	end
 end
 
--- Script Containers
+-- กล่องรายการสคริปต์ (ปรับจำนวนคอลัมน์อัตโนมัติตามความกว้าง UI)
 local Containers = {}
 for _, tab in ipairs({ "Free", "ThisGame", "Search" }) do
 	local sf = Instance.new("ScrollingFrame")
 	sf.Name = "Container_" .. tab
-	sf.Size = UDim2.new(1, -28, 1, -76)
+	sf.Size = UDim2.new(1, -28, 1, -86)
 	sf.Position = UDim2.fromOffset(14, 74)
 	sf.BackgroundColor3 = MonoPalette.GridBg
 	sf.BackgroundTransparency = 0
@@ -1105,7 +1487,6 @@ for _, tab in ipairs({ "Free", "ThisGame", "Search" }) do
 	pad.PaddingRight = UDim.new(0, padRight)
 	pad.Parent = sf
 
-	local cols = 3
 	local padX, padY = 8, 10
 	local grid = Instance.new("UIGridLayout")
 	grid.CellSize = UDim2.fromOffset(172, 180)
@@ -1121,7 +1502,8 @@ for _, tab in ipairs({ "Free", "ThisGame", "Search" }) do
 		if totalW <= 0 then
 			totalW = EXPANDED_W - 28
 		end
-		local usableW = math.max(180, totalW - padLeft - padRight - sf.ScrollBarThickness - 2)
+		local usableW = math.max(150, totalW - padLeft - padRight - sf.ScrollBarThickness - 2)
+		local cols = math.max(2, math.floor((usableW + padX) / 160))
 		local cellW = math.floor((usableW - padX * (cols - 1)) / cols)
 		grid.CellSize = UDim2.fromOffset(cellW, 180)
 		sf.CanvasSize = UDim2.fromOffset(0, grid.AbsoluteContentSize.Y + 18)
@@ -1136,7 +1518,7 @@ for _, tab in ipairs({ "Free", "ThisGame", "Search" }) do
 	Containers[tab] = sf
 end
 
--- Loading Overlay
+-- หน้าจอกำลังโหลด
 local LoadingFrame = Instance.new("Frame")
 LoadingFrame.Size = UDim2.new(1, 0, 1, 0)
 LoadingFrame.BackgroundColor3 = MonoPalette.PureBlack
@@ -1150,15 +1532,16 @@ Instance.new("UICorner", LoadingFrame).CornerRadius = UDim.new(0, 14)
 local LoadingText = Instance.new("TextLabel")
 LoadingText.Size = UDim2.new(1, 0, 1, 0)
 LoadingText.BackgroundTransparency = 1
-LoadingText.Text = "LOADING SCRIPTS..."
+LoadingText.Text = L("LoadingScripts")
 LoadingText.TextColor3 = MonoPalette.WhiteBright
 LoadingText.TextSize = 15
-LoadingText.Font = Enum.Font.GothamBold
+LoadingText.Font = PremiumFonts.Heading
 LoadingText.ZIndex = 51
 LoadingText.Parent = LoadingFrame
+RegisterScaledText(LoadingText, 15)
 
--- ================= CONFIRM OVERLAYS (CLOSE UI & EXECUTE UI) =================
-local function CreateConfirmDialog(zBase, titleText, confirmBtnText, glowName, onConfirm)
+-- ================= กล่องยืนยัน (ปิด UI และรันสคริปต์) =================
+local function CreateConfirmDialog(zBase, titleLangKey, confirmLangKey, glowName, onConfirm)
 	local overlay = Instance.new("Frame")
 	overlay.Size = UDim2.new(1, 0, 1, 0)
 	overlay.BackgroundColor3 = MonoPalette.PureBlack
@@ -1210,31 +1593,32 @@ local function CreateConfirmDialog(zBase, titleText, confirmBtnText, glowName, o
 	lbl.Size = UDim2.new(1, -24, 0, 68)
 	lbl.Position = UDim2.fromOffset(12, 12)
 	lbl.BackgroundTransparency = 1
-	lbl.Text = titleText
+	lbl.Text = L(titleLangKey)
 	lbl.TextColor3 = MonoPalette.TitleStart
 	lbl.TextTransparency = 1
-	lbl.TextSize = 12
-	lbl.Font = Enum.Font.GothamMedium
+	lbl.TextSize = 13
+	lbl.Font = PremiumFonts.Body
 	lbl.TextWrapped = true
 	lbl.ZIndex = zBase + 2
 	lbl.Parent = box
+	RegisterScaledText(lbl, 13)
 
 	local yesBtn = Instance.new("TextButton")
 	yesBtn.Size = UDim2.fromOffset(132, 32)
 	yesBtn.Position = UDim2.new(0.5, -140, 1, -46)
 	yesBtn.BackgroundColor3 = MonoPalette.WhiteSoft
 	yesBtn.BackgroundTransparency = 1
-	yesBtn.Text = confirmBtnText
+	yesBtn.Text = L(confirmLangKey)
 	yesBtn.TextColor3 = MonoPalette.KnobDark
 	yesBtn.TextTransparency = 1
-	yesBtn.TextSize = 11
-	yesBtn.Font = Enum.Font.GothamBold
+	yesBtn.TextSize = 12
+	yesBtn.Font = PremiumFonts.Heading
 	yesBtn.BorderSizePixel = 0
 	yesBtn.ZIndex = zBase + 2
 	yesBtn.Parent = box
 	Instance.new("UICorner", yesBtn).CornerRadius = UDim.new(0, 7)
 	ApplyButtonFade(yesBtn, {
-		textSize = 11,
+		textSize = 12,
 		idleBg = MonoPalette.WhiteSoft,
 		hoverBg = MonoPalette.WhiteBright,
 		pressBg = MonoPalette.GrayMuted,
@@ -1247,23 +1631,31 @@ local function CreateConfirmDialog(zBase, titleText, confirmBtnText, glowName, o
 	cancelBtn.Position = UDim2.new(0.5, 8, 1, -46)
 	cancelBtn.BackgroundColor3 = MonoPalette.BtnBg
 	cancelBtn.BackgroundTransparency = 1
-	cancelBtn.Text = "CANCEL"
+	cancelBtn.Text = L("Cancel")
 	cancelBtn.TextColor3 = MonoPalette.WhiteSoft
 	cancelBtn.TextTransparency = 1
-	cancelBtn.TextSize = 11
-	cancelBtn.Font = Enum.Font.GothamBold
+	cancelBtn.TextSize = 12
+	cancelBtn.Font = PremiumFonts.Heading
 	cancelBtn.BorderSizePixel = 0
 	cancelBtn.ZIndex = zBase + 2
 	cancelBtn.Parent = box
 	Instance.new("UICorner", cancelBtn).CornerRadius = UDim.new(0, 7)
 	ApplyButtonFade(cancelBtn, {
-		textSize = 11,
+		textSize = 12,
 		idleBg = MonoPalette.BtnBg,
 		hoverBg = MonoPalette.BtnHover,
 		pressBg = MonoPalette.BtnPress,
 		pressBgTransparency = 0.22,
 		sound = "Press",
 	})
+
+	OnLanguageChanged(function()
+		yesBtn.Text = L(confirmLangKey)
+		cancelBtn.Text = L("Cancel")
+		if titleLangKey == "UnloadTitle" then
+			lbl.Text = L("UnloadTitle")
+		end
+	end)
 
 	local closing = false
 	local function ShowDialog()
@@ -1321,7 +1713,7 @@ local function CreateConfirmDialog(zBase, titleText, confirmBtnText, glowName, o
 	return overlay, lbl, ShowDialog
 end
 
-local ConfirmOverlay, _, ShowUnloadConfirm = CreateConfirmDialog(80, "Unload ScriptBlox UI?", "UNLOAD", "CloseUIOuterGlow", function()
+local ConfirmOverlay, _, ShowUnloadConfirm = CreateConfirmDialog(80, "UnloadTitle", "UnloadConfirm", "CloseUIOuterGlow", function()
 	shared._ImmortalScriptBloxRunning = false
 	if ScreenGui then
 		pcall(function() ScreenGui:Destroy() end)
@@ -1330,7 +1722,8 @@ local ConfirmOverlay, _, ShowUnloadConfirm = CreateConfirmDialog(80, "Unload Scr
 end)
 
 local CurrentExecCallback = nil
-local ExecConfirmOverlay, ExecConfirmText, ShowExecConfirm = CreateConfirmDialog(90, "Execute this script?", "EXECUTE", "ExecuteUIOuterGlow", function()
+local currentExecRawTitle = ""
+local ExecConfirmOverlay, ExecConfirmText, ShowExecConfirm = CreateConfirmDialog(90, "ExecTitle", "ExecConfirm", "ExecuteUIOuterGlow", function()
 	if CurrentExecCallback then
 		local cb = CurrentExecCallback
 		CurrentExecCallback = nil
@@ -1338,17 +1731,27 @@ local ExecConfirmOverlay, ExecConfirmText, ShowExecConfirm = CreateConfirmDialog
 	end
 end)
 
-local function PromptExecute(scriptTitle, callback)
-	local limitedTitle = scriptTitle
-	if #limitedTitle > 42 then
+local function FormatExecPromptText(scriptTitle)
+	local limitedTitle = scriptTitle or L("DefaultScriptTitle")
+	if utf8.len(limitedTitle) and utf8.len(limitedTitle) > 36 then
+		local offset = utf8.offset(limitedTitle, 34)
+		if offset then
+			limitedTitle = limitedTitle:sub(1, offset - 1) .. "..."
+		end
+	elseif #limitedTitle > 42 then
 		limitedTitle = limitedTitle:sub(1, 39) .. "..."
 	end
-	ExecConfirmText.Text = 'Execute "' .. limitedTitle .. '"?'
+	return string.format(L("ExecPromptFmt"), limitedTitle)
+end
+
+local function PromptExecute(scriptTitle, callback)
+	currentExecRawTitle = scriptTitle or L("DefaultScriptTitle")
+	ExecConfirmText.Text = FormatExecPromptText(currentExecRawTitle)
 	CurrentExecCallback = callback
 	ShowExecConfirm()
 end
 
--- ================= SCRIPT VIEWER UI ELEMENTS =================
+-- ================= องค์ประกอบหน้าต่างดูสคริปต์ =================
 local MH = Instance.new("Frame")
 MH.Size = UDim2.new(1, 0, 0, 38)
 MH.BackgroundTransparency = 1
@@ -1360,14 +1763,15 @@ local MT = Instance.new("TextLabel")
 MT.Size = UDim2.new(1, -50, 1, 0)
 MT.Position = UDim2.fromOffset(14, 0)
 MT.BackgroundTransparency = 1
-MT.Text = "SCRIPT VIEWER"
+MT.Text = L("ViewerTitle")
 MT.TextColor3 = MonoPalette.TitleStart
-MT.TextSize = 13
-MT.Font = Enum.Font.GothamBold
+MT.TextSize = 14
+MT.Font = PremiumFonts.Heading
 MT.TextXAlignment = Enum.TextXAlignment.Left
 MT.TextTruncate = Enum.TextTruncate.AtEnd
 MT.ZIndex = 66
 MT.Parent = MH
+RegisterScaledText(MT, 14)
 
 local MC = Instance.new("TextButton")
 MC.Size = UDim2.fromOffset(26, 26)
@@ -1376,7 +1780,7 @@ MC.BackgroundColor3 = MonoPalette.BtnBg
 MC.Text = "×"
 MC.TextColor3 = MonoPalette.WhiteSoft
 MC.TextSize = 15
-MC.Font = Enum.Font.GothamBold
+MC.Font = PremiumFonts.Heading
 MC.BorderSizePixel = 0
 MC.ZIndex = 67
 MC.Parent = MH
@@ -1406,21 +1810,22 @@ StyleRowFrame(ModalTabBar, 8, 0.2, true)
 local activeModalTab = "Desc"
 local ModalTabRefreshers = {}
 
-local function MakeModalTabBtn(tabKey, posScale, sizeScale, labelText, activeColor)
-	local baseSize = 11
+local function MakeModalTabBtn(tabKey, posScale, sizeScale, langKey, activeColor)
+	local baseSize = 12
 	local btn = Instance.new("TextButton")
 	btn.Size = UDim2.new(sizeScale, 0, 1, 0)
 	btn.Position = UDim2.new(posScale, 0, 0, 0)
 	btn.BackgroundTransparency = 1
-	btn.Text = labelText
+	btn.Text = L(langKey)
 	btn.TextColor3 = (activeModalTab == tabKey) and activeColor or MonoPalette.GrayMuted
 	btn.TextTransparency = 0
-	btn.Font = Enum.Font.GothamBold
+	btn.Font = PremiumFonts.Heading
 	btn.TextSize = baseSize
 	btn.TextWrapped = false
 	btn.TextTruncate = Enum.TextTruncate.AtEnd
 	btn.ZIndex = 67
 	btn.Parent = ModalTabBar
+	RegisterScaledText(btn, baseSize)
 
 	local activeInput = nil
 	local isHovered = false
@@ -1468,12 +1873,27 @@ local function MakeModalTabBtn(tabKey, posScale, sizeScale, labelText, activeCol
 	end)
 
 	ModalTabRefreshers[tabKey] = RefreshTab
+
+	if tabKey ~= "Comments" then
+		OnLanguageChanged(function()
+			btn.Text = L(langKey)
+		end)
+	end
+
 	return btn
 end
 
-local DescTabBtn = MakeModalTabBtn("Desc", 0, 0.33, "DESCRIPTION", MonoPalette.WhiteBright)
-local CodeTabBtn = MakeModalTabBtn("Code", 0.33, 0.34, "RAW CODE", MonoPalette.CodeText)
-local CommentsTabBtn = MakeModalTabBtn("Comments", 0.67, 0.33, "COMMENTS (...)", MonoPalette.WhiteBright)
+local DescTabBtn = MakeModalTabBtn("Desc", 0, 0.33, "ModalDesc", MonoPalette.WhiteBright)
+local CodeTabBtn = MakeModalTabBtn("Code", 0.33, 0.34, "ModalCode", MonoPalette.CodeText)
+local CommentsTabBtn = MakeModalTabBtn("Comments", 0.67, 0.33, "ModalCommentsLoading", MonoPalette.WhiteBright)
+
+local function RefreshCommentsTabLabel()
+	if currentCommentsCount ~= nil then
+		CommentsTabBtn.Text = string.format(L("ModalCommentsFmt"), currentCommentsCount)
+	else
+		CommentsTabBtn.Text = L("ModalCommentsLoading")
+	end
+end
 
 local DS = Instance.new("ScrollingFrame")
 DS.Size = UDim2.new(1, -28, 1, -127)
@@ -1502,11 +1922,12 @@ local DescAuthor = Instance.new("TextLabel", DS)
 DescAuthor.Name = "DescAuthor"
 DescAuthor.Size = UDim2.new(1, 0, 0, 20)
 DescAuthor.BackgroundTransparency = 1
-DescAuthor.Text = "By: Loading..."
+DescAuthor.Text = L("AuthorLoading")
 DescAuthor.TextColor3 = MonoPalette.WhiteBright
 DescAuthor.TextSize = 12
-DescAuthor.Font = Enum.Font.GothamBold
+DescAuthor.Font = PremiumFonts.Heading
 DescAuthor.TextXAlignment = Enum.TextXAlignment.Left
+RegisterScaledText(DescAuthor, 12)
 
 local SS = Instance.new("ScrollingFrame")
 SS.Size = UDim2.new(1, -28, 1, -127)
@@ -1532,13 +1953,14 @@ SC.BackgroundTransparency = 1
 SC.Text = ""
 SC.TextColor3 = MonoPalette.CodeText
 SC.TextSize = 12
-SC.Font = Enum.Font.Code
+SC.Font = PremiumFonts.Mono
 SC.TextXAlignment = Enum.TextXAlignment.Left
 SC.TextYAlignment = Enum.TextYAlignment.Top
 SC.TextWrapped = true
 SC.AutomaticSize = Enum.AutomaticSize.Y
 SC.ZIndex = 66
 SC.Parent = SS
+RegisterScaledText(SC, 12)
 
 local CS = Instance.new("ScrollingFrame")
 CS.Size = UDim2.new(1, -28, 1, -89)
@@ -1564,16 +1986,16 @@ MBF.Parent = Modal
 local CopyScriptBtn = Instance.new("TextButton")
 CopyScriptBtn.Size = UDim2.new(0.485, 0, 1, 0)
 CopyScriptBtn.BackgroundColor3 = MonoPalette.BtnBg
-CopyScriptBtn.Text = "COPY SCRIPT"
+CopyScriptBtn.Text = L("CopyCode")
 CopyScriptBtn.TextColor3 = MonoPalette.WhiteSoft
-CopyScriptBtn.TextSize = 11
-CopyScriptBtn.Font = Enum.Font.GothamBold
+CopyScriptBtn.TextSize = 12
+CopyScriptBtn.Font = PremiumFonts.Heading
 CopyScriptBtn.BorderSizePixel = 0
 CopyScriptBtn.ZIndex = 67
 CopyScriptBtn.Parent = MBF
 Instance.new("UICorner", CopyScriptBtn).CornerRadius = UDim.new(0, 8)
 ApplyButtonFade(CopyScriptBtn, {
-	textSize = 11,
+	textSize = 12,
 	idleBg = MonoPalette.BtnBg,
 	hoverBg = MonoPalette.BtnHover,
 	pressBg = MonoPalette.BtnPress,
@@ -1585,16 +2007,16 @@ local CopyUrlBtn = Instance.new("TextButton")
 CopyUrlBtn.Size = UDim2.new(0.485, 0, 1, 0)
 CopyUrlBtn.Position = UDim2.new(0.515, 0, 0, 0)
 CopyUrlBtn.BackgroundColor3 = MonoPalette.WhiteSoft
-CopyUrlBtn.Text = "COPY URL"
+CopyUrlBtn.Text = L("CopyUrl")
 CopyUrlBtn.TextColor3 = MonoPalette.KnobDark
-CopyUrlBtn.TextSize = 11
-CopyUrlBtn.Font = Enum.Font.GothamBold
+CopyUrlBtn.TextSize = 12
+CopyUrlBtn.Font = PremiumFonts.Heading
 CopyUrlBtn.BorderSizePixel = 0
 CopyUrlBtn.ZIndex = 67
 CopyUrlBtn.Parent = MBF
 Instance.new("UICorner", CopyUrlBtn).CornerRadius = UDim.new(0, 8)
 ApplyButtonFade(CopyUrlBtn, {
-	textSize = 11,
+	textSize = 12,
 	idleBg = MonoPalette.WhiteSoft,
 	hoverBg = MonoPalette.WhiteBright,
 	pressBg = MonoPalette.GrayMuted,
@@ -1604,15 +2026,15 @@ ApplyButtonFade(CopyUrlBtn, {
 
 CopyScriptBtn.MouseButton1Click:Connect(function()
 	CopyToClipboard(currentScriptForView)
-	CopyScriptBtn.Text = "COPIED"
-	task.delay(1.5, function() CopyScriptBtn.Text = "COPY SCRIPT" end)
+	CopyScriptBtn.Text = L("CopiedCode")
+	task.delay(1.5, function() CopyScriptBtn.Text = L("CopyCode") end)
 end)
 
 CopyUrlBtn.MouseButton1Click:Connect(function()
 	if currentUrlForView and currentUrlForView ~= "" then
 		CopyToClipboard(currentUrlForView)
-		CopyUrlBtn.Text = "URL COPIED"
-		task.delay(1.5, function() CopyUrlBtn.Text = "COPY URL" end)
+		CopyUrlBtn.Text = L("CopiedUrl")
+		task.delay(1.5, function() CopyUrlBtn.Text = L("CopyUrl") end)
 	end
 end)
 
@@ -1632,7 +2054,8 @@ CodeTabBtn.MouseButton1Click:Connect(function() SwitchModalTab("Code") end)
 CommentsTabBtn.MouseButton1Click:Connect(function() SwitchModalTab("Comments") end)
 
 local function FetchScriptDetails(slug)
-	DescAuthor.Text = "By: Loading..."
+	currentViewerAuthor = nil
+	DescAuthor.Text = L("AuthorLoading")
 	for _, child in pairs(DS:GetChildren()) do
 		if child:IsA("TextLabel") and child.Name == "DescLine" then
 			child:Destroy()
@@ -1643,11 +2066,12 @@ local function FetchScriptDetails(slug)
 	loadingLbl.Name = "DescLine"
 	loadingLbl.Size = UDim2.new(1, 0, 0, 20)
 	loadingLbl.BackgroundTransparency = 1
-	loadingLbl.Text = "Loading full description..."
+	loadingLbl.Text = L("FetchingDesc")
 	loadingLbl.TextColor3 = MonoPalette.GrayMuted
-	loadingLbl.TextSize = 11
-	loadingLbl.Font = Enum.Font.GothamMedium
+	loadingLbl.TextSize = 12
+	loadingLbl.Font = PremiumFonts.Body
 	loadingLbl.TextXAlignment = Enum.TextXAlignment.Left
+	RegisterScaledText(loadingLbl, 12)
 
 	task.spawn(function()
 		local url = "https://scriptblox.com/api/script/" .. tostring(slug)
@@ -1655,15 +2079,16 @@ local function FetchScriptDetails(slug)
 		if loadingLbl then loadingLbl:Destroy() end
 		if res and res.script then
 			local scriptData = res.script
-			local authorName = "Unknown"
+			local authorName = L("AuthorUnknown")
 			if scriptData.owner and scriptData.owner.username then
 				authorName = scriptData.owner.username
 			elseif scriptData.user and scriptData.user.username then
 				authorName = scriptData.user.username
 			end
-			DescAuthor.Text = "By: " .. authorName
+			currentViewerAuthor = authorName
+			DescAuthor.Text = L("AuthorPrefix") .. authorName
 
-			local rawDesc = scriptData.features or scriptData.description or "No description provided."
+			local rawDesc = scriptData.features or scriptData.description or L("NoDesc")
 			rawDesc = rawDesc:gsub("\r", "")
 			local lines = SplitString(rawDesc, "\n")
 			for _, lineText in ipairs(lines) do
@@ -1674,11 +2099,12 @@ local function FetchScriptDetails(slug)
 				lineLbl.BackgroundTransparency = 1
 				lineLbl.Text = lineText
 				lineLbl.TextColor3 = MonoPalette.WhiteSoft
-				lineLbl.TextSize = 11
-				lineLbl.Font = Enum.Font.GothamMedium
+				lineLbl.TextSize = 12
+				lineLbl.Font = PremiumFonts.Body
 				lineLbl.TextXAlignment = Enum.TextXAlignment.Left
 				lineLbl.TextYAlignment = Enum.TextYAlignment.Top
 				lineLbl.TextWrapped = true
+				RegisterScaledText(lineLbl, 12)
 			end
 		end
 	end)
@@ -1686,10 +2112,11 @@ end
 
 local function CreateCommentUI(comment, parent, isReply)
 	local userObj = comment.commentBy or comment.replyBy or comment.user or comment.author or comment.by or {}
-	local uName = userObj.username or userObj.name or "Unknown"
+	local hasExplicitName = (userObj.username and userObj.username ~= "") or (userObj.name and userObj.name ~= "")
+	local rawName = hasExplicitName and (userObj.username or userObj.name) or nil
 	local pPic = userObj.profilePicture or userObj.avatar or ""
 	local txt = comment.text or comment.body or ""
-	local tAgo = FormatTimeAgo(comment.createdAt)
+	local rawCreatedAt = comment.createdAt
 
 	local function countVotes(val)
 		if type(val) == "number" then return val end
@@ -1750,18 +2177,27 @@ local function CreateCommentUI(comment, parent, isReply)
 	local userLbl = Instance.new("TextLabel", topRow)
 	userLbl.AutomaticSize = Enum.AutomaticSize.XY
 	userLbl.BackgroundTransparency = 1
-	userLbl.Text = uName
+	userLbl.Text = rawName or L("CommentAnon")
 	userLbl.TextColor3 = MonoPalette.WhiteBright
-	userLbl.Font = Enum.Font.GothamBold
-	userLbl.TextSize = 11
+	userLbl.Font = PremiumFonts.Heading
+	userLbl.TextSize = 12
+	RegisterScaledText(userLbl, 12)
 
 	local timeLbl = Instance.new("TextLabel", topRow)
 	timeLbl.AutomaticSize = Enum.AutomaticSize.XY
 	timeLbl.BackgroundTransparency = 1
-	timeLbl.Text = tAgo
+	timeLbl.Text = FormatTimeAgo(rawCreatedAt)
 	timeLbl.TextColor3 = MonoPalette.GrayMuted
-	timeLbl.Font = Enum.Font.GothamMedium
+	timeLbl.Font = PremiumFonts.Subtle
 	timeLbl.TextSize = 10
+	RegisterScaledText(timeLbl, 10)
+
+	OnLanguageChanged(function()
+		if not rawName then
+			userLbl.Text = L("CommentAnon")
+		end
+		timeLbl.Text = FormatTimeAgo(rawCreatedAt)
+	end)
 
 	local bodyLbl = Instance.new("TextLabel", contentBox)
 	bodyLbl.Size = UDim2.new(1, 0, 0, 0)
@@ -1770,10 +2206,11 @@ local function CreateCommentUI(comment, parent, isReply)
 	bodyLbl.TextWrapped = true
 	bodyLbl.RichText = true
 	bodyLbl.TextColor3 = MonoPalette.WhiteSoft
-	bodyLbl.Font = Enum.Font.GothamMedium
-	bodyLbl.TextSize = 11
+	bodyLbl.Font = PremiumFonts.Body
+	bodyLbl.TextSize = 12
 	bodyLbl.TextXAlignment = Enum.TextXAlignment.Left
 	bodyLbl.Text = txt
+	RegisterScaledText(bodyLbl, 12)
 
 	local actionRow = Instance.new("Frame", contentBox)
 	actionRow.Size = UDim2.new(1, 0, 0, 14)
@@ -1789,14 +2226,18 @@ local function CreateCommentUI(comment, parent, isReply)
 		l.BackgroundTransparency = 1
 		l.Text = txtIcon
 		l.TextColor3 = MonoPalette.GrayMuted
-		l.Font = Enum.Font.GothamMedium
+		l.Font = PremiumFonts.Subtle
 		l.TextSize = 10
+		RegisterScaledText(l, 10)
 	end
 	createAct("↑ " .. FormatNumber(cLikes))
 	createAct("↓ " .. FormatNumber(cDislikes))
 end
 
 local function FetchAndRenderComments(scriptId)
+	currentCommentsCount = nil
+	RefreshCommentsTabLabel()
+
 	for _, c in pairs(CS:GetChildren()) do
 		if c:IsA("Frame") or c:IsA("TextLabel") then
 			c:Destroy()
@@ -1813,10 +2254,11 @@ local function FetchAndRenderComments(scriptId)
 	local loadingLbl = Instance.new("TextLabel", CS)
 	loadingLbl.Size = UDim2.new(1, 0, 0, 30)
 	loadingLbl.BackgroundTransparency = 1
-	loadingLbl.Text = "FETCHING COMMENTS..."
+	loadingLbl.Text = L("LoadingComments")
 	loadingLbl.TextColor3 = MonoPalette.WhiteBright
-	loadingLbl.Font = Enum.Font.GothamMedium
-	loadingLbl.TextSize = 11
+	loadingLbl.Font = PremiumFonts.Body
+	loadingLbl.TextSize = 12
+	RegisterScaledText(loadingLbl, 12)
 
 	task.spawn(function()
 		local allComments = {}
@@ -1845,16 +2287,24 @@ local function FetchAndRenderComments(scriptId)
 		until fetchPage > maxPages
 
 		if loadingLbl then loadingLbl:Destroy() end
-		CommentsTabBtn.Text = string.format("COMMENTS (%d)", totalCommentsCount > 0 and totalCommentsCount or #allComments)
+		currentCommentsCount = totalCommentsCount > 0 and totalCommentsCount or #allComments
+		RefreshCommentsTabLabel()
 
 		if #allComments == 0 then
 			local noneLbl = Instance.new("TextLabel", CS)
 			noneLbl.Size = UDim2.new(1, 0, 0, 30)
 			noneLbl.BackgroundTransparency = 1
-			noneLbl.Text = "No comments yet."
+			noneLbl.Text = L("NoComments")
 			noneLbl.TextColor3 = MonoPalette.GrayMuted
-			noneLbl.Font = Enum.Font.GothamMedium
-			noneLbl.TextSize = 11
+			noneLbl.Font = PremiumFonts.Body
+			noneLbl.TextSize = 12
+			RegisterScaledText(noneLbl, 12)
+
+			OnLanguageChanged(function()
+				if noneLbl and noneLbl.Parent then
+					noneLbl.Text = L("NoComments")
+				end
+			end)
 		else
 			for _, c in ipairs(allComments) do
 				CreateCommentUI(c, CS, false)
@@ -1868,7 +2318,7 @@ local function FetchAndRenderComments(scriptId)
 	end)
 end
 
--- ================= UI STATE & SCRIPT CARDS =================
+-- ================= อัปเดตสถานะและการ์ดสคริปต์ =================
 local function UpdateUIState()
 	local state = TabData[CurrentTab]
 	for k, v in pairs(Containers) do
@@ -1877,13 +2327,13 @@ local function UpdateUIState()
 
 	if CurrentTab == "ThisGame" then
 		SetCopyVisible(true)
-		GameInfoLabel.Text = CurrentGameName
+		GameInfoLabel.Text = gameNameLoaded and CurrentGameName or L("UnknownGame")
 	elseif CurrentTab == "Search" then
 		SetCopyVisible(false)
-		GameInfoLabel.Text = "SEARCH: " .. tostring(state.query or "")
+		GameInfoLabel.Text = L("HeaderSearchPrefix") .. tostring(state.query or "")
 	else
 		SetCopyVisible(false)
-		GameInfoLabel.Text = "ALL SCRIPTS FEED"
+		GameInfoLabel.Text = L("HeaderAllScripts")
 	end
 
 	StatusLabel.Text = ""
@@ -1900,14 +2350,18 @@ local function CreateCard(data, index, tabName)
 	local likes = data.likes or data.likeCount or 0
 	local dislikes = data.dislikes or data.dislikeCount or 0
 	local views = data.views or 0
-	local gid, gname = nil, "Universal"
+	local gid, gname = nil, nil
+	local hasExplicitGameName = false
 
 	if data.game then
 		gid = data.game.gameId or data.game.placeId or data.game.id
-		gname = data.game.name or "Unknown"
+		if data.game.name and data.game.name ~= "" then
+			gname = data.game.name
+			hasExplicitGameName = true
+		end
 	end
 
-	local ut = FormatTimeAgo(data.createdAt or data.updatedAt)
+	local rawDate = data.createdAt or data.updatedAt
 	local isCur = gid and tonumber(gid) == tonumber(CurrentGameId)
 
 	local imgUrl = nil
@@ -1952,12 +2406,13 @@ local function CreateCard(data, index, tabName)
 	local fb = Instance.new("TextLabel")
 	fb.Size = UDim2.new(1, 0, 1, 0)
 	fb.BackgroundTransparency = 1
-	fb.Text = "NO IMG"
+	fb.Text = L("NoImage")
 	fb.TextColor3 = MonoPalette.GrayMuted
 	fb.TextSize = 11
-	fb.Font = Enum.Font.GothamMedium
+	fb.Font = PremiumFonts.Subtle
 	fb.ZIndex = 1
 	fb.Parent = ia
+	RegisterScaledText(fb, 11)
 
 	task.spawn(function()
 		local loadedImg = false
@@ -1983,41 +2438,45 @@ local function CreateCard(data, index, tabName)
 	end)
 
 	local kb = Instance.new("TextLabel")
-	kb.Size = UDim2.fromOffset(40, 14)
-	kb.Position = UDim2.new(1, -44, 0, 4)
+	kb.Size = UDim2.fromOffset(42, 14)
+	kb.Position = UDim2.new(1, -46, 0, 4)
 	kb.BackgroundColor3 = hasKey and MonoPalette.GrayMuted or MonoPalette.KnobDark
-	kb.Text = hasKey and "KEY" or "FREE"
+	kb.Text = hasKey and L("KeyBadge") or L("FreeBadge")
 	kb.TextColor3 = hasKey and MonoPalette.KnobDark or MonoPalette.WhiteSoft
-	kb.TextSize = 8
-	kb.Font = Enum.Font.GothamBold
+	kb.TextSize = 9
+	kb.Font = PremiumFonts.Heading
 	kb.BorderSizePixel = 0
 	kb.ZIndex = 3
 	kb.Parent = ia
 	Instance.new("UICorner", kb).CornerRadius = UDim.new(0, 4)
+	RegisterScaledText(kb, 9)
 
+	local hasTitle = data.title and data.title ~= ""
 	local tl = Instance.new("TextLabel")
 	tl.Size = UDim2.new(1, -10, 0, 15)
 	tl.Position = UDim2.fromOffset(5, 90)
 	tl.BackgroundTransparency = 1
-	tl.Text = data.title or "Unknown"
+	tl.Text = hasTitle and data.title or L("UnknownScript")
 	tl.TextColor3 = MonoPalette.TitleStart
-	tl.TextSize = 11
-	tl.Font = Enum.Font.GothamBold
+	tl.TextSize = 12
+	tl.Font = PremiumFonts.Heading
 	tl.TextXAlignment = Enum.TextXAlignment.Left
 	tl.TextTruncate = Enum.TextTruncate.AtEnd
 	tl.Parent = card
+	RegisterScaledText(tl, 12)
 
 	local gl = Instance.new("TextLabel")
 	gl.Size = UDim2.new(1, -10, 0, 13)
 	gl.Position = UDim2.fromOffset(5, 105)
 	gl.BackgroundTransparency = 1
-	gl.Text = gname
+	gl.Text = hasExplicitGameName and gname or L("AllGames")
 	gl.TextColor3 = isCur and MonoPalette.WhiteBright or MonoPalette.GrayMuted
-	gl.TextSize = 9
-	gl.Font = Enum.Font.GothamMedium
+	gl.TextSize = 10
+	gl.Font = PremiumFonts.Subtle
 	gl.TextXAlignment = Enum.TextXAlignment.Left
 	gl.TextTruncate = Enum.TextTruncate.AtEnd
 	gl.Parent = card
+	RegisterScaledText(gl, 10)
 
 	local lt = Instance.new("TextLabel")
 	lt.Size = UDim2.new(1, -10, 0, 13)
@@ -2025,35 +2484,37 @@ local function CreateCard(data, index, tabName)
 	lt.BackgroundTransparency = 1
 	lt.Text = string.format("↑ %s  ↓ %s  ◉ %s", FormatNumber(likes), FormatNumber(dislikes), FormatNumber(views))
 	lt.TextColor3 = MonoPalette.GrayMuted
-	lt.TextSize = 9
-	lt.Font = Enum.Font.GothamMedium
+	lt.TextSize = 10
+	lt.Font = PremiumFonts.Subtle
 	lt.TextXAlignment = Enum.TextXAlignment.Left
 	lt.Parent = card
+	RegisterScaledText(lt, 10)
 
 	local tml = Instance.new("TextLabel")
 	tml.Size = UDim2.new(1, -10, 0, 13)
 	tml.Position = UDim2.fromOffset(5, 133)
 	tml.BackgroundTransparency = 1
-	tml.Text = "AGE: " .. ut
+	tml.Text = L("UpdatedPrefix") .. FormatTimeAgo(rawDate)
 	tml.TextColor3 = MonoPalette.WhiteSoft
-	tml.TextSize = 9
-	tml.Font = Enum.Font.GothamMedium
+	tml.TextSize = 10
+	tml.Font = PremiumFonts.Body
 	tml.TextXAlignment = Enum.TextXAlignment.Left
 	tml.Parent = card
+	RegisterScaledText(tml, 10)
 
 	local vb = Instance.new("TextButton")
 	vb.Size = UDim2.new(0.47, -2, 0, 24)
 	vb.Position = UDim2.fromOffset(5, 151)
 	vb.BackgroundColor3 = MonoPalette.BtnBg
-	vb.Text = "VIEW"
+	vb.Text = L("ViewCode")
 	vb.TextColor3 = MonoPalette.WhiteSoft
-	vb.TextSize = 10
-	vb.Font = Enum.Font.GothamBold
+	vb.TextSize = 11
+	vb.Font = PremiumFonts.Heading
 	vb.BorderSizePixel = 0
 	vb.Parent = card
 	Instance.new("UICorner", vb).CornerRadius = UDim.new(0, 6)
 	ApplyButtonFade(vb, {
-		textSize = 10,
+		textSize = 11,
 		idleBg = MonoPalette.BtnBg,
 		hoverBg = MonoPalette.BtnHover,
 		pressBg = MonoPalette.BtnPress,
@@ -2065,15 +2526,15 @@ local function CreateCard(data, index, tabName)
 	rb.Size = UDim2.new(0.47, -2, 0, 24)
 	rb.Position = UDim2.new(0.5, 1, 0, 151)
 	rb.BackgroundColor3 = MonoPalette.WhiteSoft
-	rb.Text = hasKey and "KEY EXEC" or "EXECUTE"
+	rb.Text = hasKey and L("RunKey") or L("RunNow")
 	rb.TextColor3 = MonoPalette.KnobDark
-	rb.TextSize = 10
-	rb.Font = Enum.Font.GothamBold
+	rb.TextSize = 11
+	rb.Font = PremiumFonts.Heading
 	rb.BorderSizePixel = 0
 	rb.Parent = card
 	Instance.new("UICorner", rb).CornerRadius = UDim.new(0, 6)
 	ApplyButtonFade(rb, {
-		textSize = 10,
+		textSize = 11,
 		idleBg = MonoPalette.WhiteSoft,
 		hoverBg = MonoPalette.WhiteBright,
 		pressBg = MonoPalette.GrayMuted,
@@ -2081,12 +2542,38 @@ local function CreateCard(data, index, tabName)
 		sound = "Accent",
 	})
 
+	local runState = nil -- nil | "running" | "ok" | "err"
+	local function SyncCardRunText()
+		if runState == "running" then
+			rb.Text = "..."
+		elseif runState == "ok" then
+			rb.Text = L("RunSuccess")
+		elseif runState == "err" then
+			rb.Text = L("RunFail")
+		else
+			rb.Text = hasKey and L("RunKey") or L("RunNow")
+		end
+	end
+
+	OnLanguageChanged(function()
+		if not card or not card.Parent then return end
+		fb.Text = L("NoImage")
+		kb.Text = hasKey and L("KeyBadge") or L("FreeBadge")
+		if not hasTitle then tl.Text = L("UnknownScript") end
+		if not hasExplicitGameName then gl.Text = L("AllGames") end
+		tml.Text = L("UpdatedPrefix") .. FormatTimeAgo(rawDate)
+		vb.Text = L("ViewCode")
+		SyncCardRunText()
+	end)
+
 	vb.MouseButton1Click:Connect(function()
-		currentScriptForView = data.script or "-- No script provided"
+		currentScriptForView = data.script or L("NoCode")
 		currentUrlForView = GetScriptUrl(data)
-		MT.Text = (data.title or "SCRIPT"):upper()
+		currentViewerTitle = hasTitle and data.title or L("DefaultScriptTitle")
+		MT.Text = currentViewerTitle:upper()
 		SC.Text = currentScriptForView
-		CommentsTabBtn.Text = "COMMENTS (...)"
+		currentCommentsCount = nil
+		RefreshCommentsTabLabel()
 		SwitchModalTab("Desc")
 		OpenViewerRightSide()
 		if data.slug then FetchScriptDetails(data.slug) end
@@ -2096,14 +2583,17 @@ local function CreateCard(data, index, tabName)
 	rb.MouseButton1Click:Connect(function()
 		local s = data.script or ""
 		if s ~= "" then
-			PromptExecute(data.title or "Script", function(confirmed)
+			PromptExecute(hasTitle and data.title or L("DefaultScriptTitle"), function(confirmed)
 				if confirmed then
-					rb.Text = "..."
+					runState = "running"
+					SyncCardRunText()
 					task.spawn(function()
 						local ok = pcall(function() loadstring(s)() end)
-						rb.Text = ok and "DONE" or "ERROR"
+						runState = ok and "ok" or "err"
+						SyncCardRunText()
 						task.delay(1, function()
-							rb.Text = hasKey and "KEY EXEC" or "EXECUTE"
+							runState = nil
+							SyncCardRunText()
 						end)
 					end)
 				end
@@ -2114,7 +2604,47 @@ local function CreateCard(data, index, tabName)
 	return true
 end
 
--- ================= PAGINATION & NAVIGATION =================
+-- ================= อัปเดตทุกองค์ประกอบเมื่อเปลี่ยนภาษา =================
+local function ApplyLanguage(nextLang)
+	if nextLang == CurrentLang then return end
+	CurrentLang = nextLang
+	SyncLangSwitchVisual(false)
+
+	SearchBox.PlaceholderText = L("SearchPlaceholder")
+	LoadingText.Text = L("LoadingScripts")
+	CopyIdBtn.Text = L("CopyId")
+	CopyNameBtn.Text = L("CopyName")
+	CopyScriptBtn.Text = L("CopyCode")
+	CopyUrlBtn.Text = L("CopyUrl")
+	RefreshCommentsTabLabel()
+
+	if currentViewerAuthor then
+		DescAuthor.Text = L("AuthorPrefix") .. currentViewerAuthor
+	else
+		DescAuthor.Text = L("AuthorLoading")
+	end
+
+	if ExecConfirmOverlay.Visible then
+		ExecConfirmText.Text = FormatExecPromptText(currentExecRawTitle)
+	end
+
+	if not gameNameLoaded then
+		CurrentGameName = L("UnknownGame")
+	end
+
+	for _, fn in ipairs(LanguageListeners) do
+		pcall(fn)
+	end
+
+	UpdateUIState()
+end
+
+LangSwitch.MouseButton1Click:Connect(function()
+	PlayUISound("Accent")
+	ApplyLanguage(CurrentLang == "TH" and "EN" or "TH")
+end)
+
+-- ================= โหลดหน้าและเปลี่ยนแท็บ =================
 local function LoadPage(tabName)
 	local state = TabData[tabName]
 	if state.isLoading or not state.hasMore then return end
@@ -2207,7 +2737,7 @@ local function SwitchToThisGame()
 	end
 end
 
--- Header & Top-Left Toggle Bindings
+-- ผูกปุ่มหัวและปุ่มเปิด-ปิดมุมซ้ายบน
 CloseBtn.MouseButton1Click:Connect(function()
 	ShowUnloadConfirm()
 end)
@@ -2237,8 +2767,11 @@ end)
 
 Dragify(MainFrame, Header)
 Dragify(ToggleBtn, ToggleBtn)
+MakeResizable(MainFrame, MIN_MAIN_W, MIN_MAIN_H, function()
+	SyncViewerToMain(false)
+end)
 
--- Auto-Pagination Loop & Scroll Listener
+-- ลูปโหลดหน้าถัดไปอัตโนมัติและดักการเลื่อน
 task.spawn(function()
 	while ScreenGui.Parent and shared._ImmortalScriptBloxRunning do
 		task.wait(0.25)
